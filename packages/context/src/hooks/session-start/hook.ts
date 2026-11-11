@@ -10,7 +10,7 @@ export default {
    *
    * @param input - 宿主 SessionStart 输入，使用其中的 cwd 发现业务仓库 Context 目录。
    * @param _context - 宿主提供的 Hook 上下文，当前实现不使用。
-   * @returns 始终允许会话继续；发现 Context（包括不完整目录）时额外附带知识发现提示。
+   * @returns 始终允许会话继续；发现 Context（包括不完整目录）时附带知识发现提示，否则附带跳过提示。
    * @throws 文件不存在或读取失败均被忽略，不阻断宿主会话。
    * @remarks 调用阶段：宿主 SessionStart；提示不能替代 repository.inspect。
    */
@@ -28,6 +28,9 @@ export default {
     catch {
       // 会话启动采用容错策略：文件缺失或读取失败均不阻断宿主会话。
     }
-    return { decision: 'continue' as const }
+    return {
+      decision: 'continue' as const,
+      additionalContext: 'No Plugydown Context found in the current folder; skipped.',
+    }
   },
 } satisfies Hook<'SessionStart'>
