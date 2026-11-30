@@ -107,6 +107,8 @@ function withoutCursorRoles() {
     }
     // 宿主会话应收到的固定知识发现提示。
     const hint = 'Plugydown Context may be available. Load the Context Operating Skill and call repository.inspect before using formal knowledge.'
+    // 缺失 Context 时宿主会话应收到的固定跳过提示。
+    const skipHint = 'No Plugydown Context found in the current folder; skipped.'
     // 从构建产物加载的真实 OpenCode Hook 模块。
     const openCodeModule = await import(pathToFileURL(path.join(root, 'dist/opencode/workspace/.opencode/plugins/aaplugin-hooks.mjs')).href)
     // 模拟宿主在当前业务仓库注册的 Hook 回调。
@@ -122,7 +124,7 @@ function withoutCursorRoles() {
     // 缺失 Context 时模拟宿主收集的系统提示。
     const absentOutput = { system: [] as string[] }
     await absentCallbacks['experimental.chat.system.transform']({ sessionID: 'empty-session' }, absentOutput)
-    expect(absentOutput.system).toEqual([])
+    expect(absentOutput.system).toEqual([skipHint])
     await absentCallbacks.event({ event: { type: 'server.instance.disposed' } })
 
     // 从构建产物加载的真实 Pi Hook 模块。
@@ -146,7 +148,7 @@ function withoutCursorRoles() {
     expect(messages).toEqual([[{ customType: 'aaplugin-hook', content: hint, display: false }, { triggerTurn: false }]])
     messages.length = 0
     await events.get('session_start')!({}, context(business))
-    expect(messages).toEqual([])
+    expect(messages).toEqual([[{ customType: 'aaplugin-hook', content: skipHint, display: false }, { triggerTurn: false }]])
   })
 
   it('rejects a canonical Agent collision before publishing', async () => {
