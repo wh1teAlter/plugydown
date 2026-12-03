@@ -14,7 +14,7 @@ Plugydown Context 为 AI 编码助手提供可路由、可验证、可收敛的�
 | `migrate` | 将旧账本显式迁移为不可变确认，保留历史依据和基线 |
 | `compact` | 由单一主线维护流程淘汰部分历史确认，保留当前判断及存活文件原字节 |
 
-产品支持 Claude Code、Codex、Cursor、Antigravity CLI、OpenCode 与 Pi。Investigator 建立工程事实，Reflector 整理可复用的临时反馈，
+产品支持 Claude Code、Codex、Cursor、Antigravity、OpenCode 与 Pi。Investigator 建立工程事实，Reflector 整理可复用的临时反馈，
 Recorder 是 transaction candidate 的唯一语义作者；Main Assistant 负责授权边界和最终批准。
 
 ## 0.9 与确认保留
@@ -41,7 +41,7 @@ Recorder 是 transaction candidate 的唯一语义作者；Main Assistant 负责
 | Claude Code | `dist/claude-code/marketplace/` | `release-claude-code` | 原生 Agent |
 | Codex | `dist/codex/marketplace/` | `release-codex` | 私有 Markdown，按 Brief inline 执行 |
 | Cursor | `dist/cursor/plugin/` | `release-cursor` | 原生 Agent |
-| Antigravity CLI | `dist/antigravity/plugin/` | `release-antigravity` | 私有 Markdown，按 Brief inline 执行 |
+| Antigravity | `dist/antigravity/plugin/` | `release-antigravity` | 原生 Subagent |
 | OpenCode | `dist/opencode/workspace/` | `release-opencode` | 原生 Subagent |
 | Pi | `dist/pi/package/` | `release-pi` | 私有 Markdown，按 Brief inline 执行 |
 
@@ -72,7 +72,9 @@ git clone --single-branch --branch release-cursor https://github.com/wh1teAlter/
 宿主策略必须允许本地 Plugin；使用真实目录，避免指向外部的符号链接。升级时在该目录执行 `git pull --ff-only`
 并重新加载窗口。
 
-Antigravity **CLI**（不包含 App/IDE 的安装契约）：
+Antigravity（App、CLI 与 IDE 共用全局 `~/.gemini/config/plugins/` 与项目级 `.agents/plugins/` 目录）：
+
+方式一：通过 `agy` CLI 安装（推荐）：
 
 ```bash
 git clone --single-branch --branch release-antigravity https://github.com/wh1teAlter/plugydown.git ./context-antigravity
@@ -80,8 +82,19 @@ agy plugin install ./context-antigravity
 agy plugin list --json
 ```
 
-通过显式 checkout 选择 Git ref；不假定 CLI 有任意 `URL@ref` 参数。升级先更新 checkout，再按宿主 Plugin
-管理流程更新该本地安装，以 `agy plugin list --json` 返回的安装路径确认结果。
+方式二：手动克隆到全局插件目录（所有项目可用）：
+
+```bash
+git clone --single-branch --branch release-antigravity https://github.com/wh1teAlter/plugydown.git "$HOME/.gemini/config/plugins/context"
+```
+
+方式三：安装到单个业务仓库的项目级插件目录：
+
+```bash
+git clone --single-branch --branch release-antigravity https://github.com/wh1teAlter/plugydown.git .agents/plugins/context
+```
+
+在 Antigravity 中，五个显式命令以带插件前缀的 Skill 暴露：`/context-init`、`/context-update`、`/context-prune`、`/context-migrate`、`/context-compact`（默认配置 `disable-model-invocation: true`，仅由用户显式触发）；三个内部角色以原生后台 Subagent（`agents/*.md`，`mainAgent: false, subagent: true`）注册。升级先更新对应 checkout 或插件目录，再通过 `agy plugin list --json` 确认版本与安装路径生效。
 
 OpenCode 交付业务仓库覆盖层，包含 `.opencode/` 与 `schemas/`。先取得分支：
 
@@ -124,7 +137,7 @@ Pi 原生支持 npm，但本产品保持私有源码包和 Git release 分支发
 | Claude Code | 从加载 Skill 时提供的 base directory 解析 |
 | Codex | 从加载 Skill 的源文件路径解析 |
 | Cursor | 从 Skill 源目录解析；上述本地安装还明确给出 `~/.cursor/plugins/local/context/` |
-| Antigravity CLI | 从 Skill 源目录解析；缺失时运行 `agy plugin list --json`，选择 `context` Plugin 的安装路径 |
+| Antigravity | 从 Skill 源目录解析；缺失时运行 `agy plugin list --json`，或检查 `~/.gemini/config/plugins/context/` 与 `.agents/plugins/context/` |
 | OpenCode | 从实际业务仓库根解析 `.opencode/runtime/context/main.mjs` |
 | Pi | 从宿主提供给模型的 Skill 文件路径解析 |
 
@@ -132,7 +145,7 @@ Pi 原生支持 npm，但本产品保持私有源码包和 Git release 分支发
 在普通 Skill 正文或任意 shell 中也会展开。Runtime 的唯一调用协议见随 Skill 交付的 `references/runtime.md`。
 SessionStart Hook 是尽力而为的知识发现提示；没有 `context/` 的新仓库需先主动运行 Init。
 
-Cursor 的模型与工具偏好仅作为说明；OpenCode 配置原生工具与权限，但不强制限定候选目录。私有角色模式不创建
+Cursor 的模型与工具偏好仅作为说明；Antigravity 注册后台原生 Subagent 并声明模型档位与工具白名单，OpenCode 配置原生工具与权限，但两者均不强制限定候选目录。私有角色模式不创建
 独立 Agent，也不隔离模型或工具。各平台的授权、Recorder 与 Investigator 分工和 Main Assistant 最终批准规则相同。
 
 在业务仓库中使用前：

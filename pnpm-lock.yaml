@@ -7,23 +7,23 @@ settings:
 catalogs:
   default:
     '@aaplugin/extension-hooks':
-      specifier: 1.0.0-beta.4
-      version: 1.0.0-beta.4
+      specifier: 1.0.0
+      version: 1.0.0
     '@aaplugin/kit':
-      specifier: 1.0.0-beta.4
-      version: 1.0.0-beta.4
+      specifier: 1.0.0
+      version: 1.0.0
     '@aaplugin/platform-antigravity':
-      specifier: 1.0.0-beta.4
-      version: 1.0.0-beta.4
+      specifier: 1.0.0
+      version: 1.0.0
     '@aaplugin/platform-claude-code':
-      specifier: 1.0.0-beta.4
-      version: 1.0.0-beta.4
+      specifier: 1.0.0
+      version: 1.0.0
     '@aaplugin/platform-codex':
-      specifier: 1.0.0-beta.4
-      version: 1.0.0-beta.4
+      specifier: 1.0.0
+      version: 1.0.0
     '@aaplugin/platform-cursor':
-      specifier: 1.0.0-beta.4
-      version: 1.0.0-beta.4
+      specifier: 1.0.0
+      version: 1.0.0
     '@aaplugin/platform-opencode':
       specifier: 1.0.0-beta.4
       version: 1.0.0-beta.4
@@ -77,28 +77,28 @@ importers:
     devDependencies:
       '@aaplugin/extension-hooks':
         specifier: 'catalog:'
-        version: 1.0.0-beta.4(@aaplugin/kit@1.0.0-beta.4(@types/node@26.2.0))
+        version: 1.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))
       '@aaplugin/kit':
         specifier: 'catalog:'
-        version: 1.0.0-beta.4(@types/node@26.2.0)
+        version: 1.0.0(@types/node@26.2.0)
       '@aaplugin/platform-antigravity':
         specifier: 'catalog:'
-        version: 1.0.0-beta.4(@aaplugin/kit@1.0.0-beta.4(@types/node@26.2.0))
+        version: 1.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))
       '@aaplugin/platform-claude-code':
         specifier: 'catalog:'
-        version: 1.0.0-beta.4(@aaplugin/kit@1.0.0-beta.4(@types/node@26.2.0))
+        version: 1.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))
       '@aaplugin/platform-codex':
         specifier: 'catalog:'
-        version: 1.0.0-beta.4(@aaplugin/kit@1.0.0-beta.4(@types/node@26.2.0))
+        version: 1.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))
       '@aaplugin/platform-cursor':
         specifier: 'catalog:'
-        version: 1.0.0-beta.4(@aaplugin/kit@1.0.0-beta.4(@types/node@26.2.0))
+        version: 1.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))
       '@aaplugin/platform-opencode':
         specifier: 'catalog:'
-        version: 1.0.0-beta.4(@aaplugin/kit@1.0.0-beta.4(@types/node@26.2.0))
+        version: 1.0.0-beta.4(@aaplugin/kit@1.0.0(@types/node@26.2.0))
       '@aaplugin/platform-pi':
         specifier: 'catalog:'
-        version: 1.0.0-beta.4(@aaplugin/kit@1.0.0-beta.4(@types/node@26.2.0))
+        version: 1.0.0-beta.4(@aaplugin/kit@1.0.0(@types/node@26.2.0))
       '@types/node':
         specifier: 'catalog:'
         version: 26.2.0
@@ -114,40 +114,40 @@ importers:
 
 packages:
 
-  '@aaplugin/extension-hooks@1.0.0-beta.4':
-    resolution: {integrity: sha512-FP8/vh8ELHKTPdJcj2tT0KRz9tkZwJuN6gfFkCgVc4KxUzMhUXSAEkUwkkEPWgs/Zi4mACaLqU+VHksK2BAoyQ==}
+  '@aaplugin/extension-hooks@1.0.0':
+    resolution: {integrity: sha512-9Ae5wKIiDPwPWrjJeajiX5ZTBGG6QAci8DZ9qZROjkTv19gNmOmd43OV+42dlvbWDd/EuzaoB2hBPqxm6L8Z+w==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=23.5.0}
     peerDependencies:
-      '@aaplugin/kit': ^1.0.0-beta.4
+      '@aaplugin/kit': ^1.0.0
 
-  '@aaplugin/kit@1.0.0-beta.4':
-    resolution: {integrity: sha512-DZY+FERYBPQ2iuX43+oWTcXKZd5Ul1Yxi2Zp8Zkp9UebsQHamqRGF8MN47zuqf7Qv4yV9C8FleD5O+fzmeQLcw==}
+  '@aaplugin/kit@1.0.0':
+    resolution: {integrity: sha512-LYjTqr+Om1vLwjeMnKLrF/9b04LeXA2Ji1qykOyHya34+aiMoi8ifaoD18tCSmcufRDq2y4k1EcH77zIDFJV7w==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=23.5.0}
     hasBin: true
 
-  '@aaplugin/platform-antigravity@1.0.0-beta.4':
-    resolution: {integrity: sha512-R1mTRprjkbWitPSoVkhLzvWIQCJdVEwflJShsIuxdF9wLl7KRHGgS/er1LwMMBmq4H6dw+Bi2sJF4qHCnvJRIA==}
+  '@aaplugin/platform-antigravity@1.0.0':
+    resolution: {integrity: sha512-S4V9MDFMpw4pXs181pl/HIcM6S9p71/Bu62007wpFkT0quWB20gh6JgLQMdXxgAo3xuJ/+If67OrDHyaQPleLA==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=23.5.0}
     peerDependencies:
-      '@aaplugin/kit': ^1.0.0-beta.4
+      '@aaplugin/kit': ^1.0.0
 
-  '@aaplugin/platform-claude-code@1.0.0-beta.4':
-    resolution: {integrity: sha512-KZ/67zP5pAw/snu0PcRLUBo+IpYa64yZhG0ZDkO5zcVDH6J9CV5rjwg4lppf2sLkerxQpav353vLrCq8tJUckg==}
+  '@aaplugin/platform-claude-code@1.0.0':
+    resolution: {integrity: sha512-WgJRhO9K5n/Rgnt0aDNJyZsOrjbZWVoKOaOge5U0AC803undAmx+DCE7f6fD2W+cecVlUowaAq3kulsr7ca/ow==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=23.5.0}
     peerDependencies:
-      '@aaplugin/kit': ^1.0.0-beta.4
+      '@aaplugin/kit': ^1.0.0
 
-  '@aaplugin/platform-codex@1.0.0-beta.4':
-    resolution: {integrity: sha512-mu8X7WOkjwi3oPmlL74W9khcMVGAxcm58u1Rqfsuzbsus27pzrV3QG6WuOiM/uimdc9RI7wfY4d41/gWyY2uRg==}
+  '@aaplugin/platform-codex@1.0.0':
+    resolution: {integrity: sha512-pIHCFhrw2ych9y6SjOEhn0U63jkzCsItbiSY0iLFLr3/Aqs/uxX1Hz1c5SP/K2aGh8VlcO3CTFxHvJBqzDnfQA==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=23.5.0}
     peerDependencies:
-      '@aaplugin/kit': ^1.0.0-beta.4
+      '@aaplugin/kit': ^1.0.0
 
-  '@aaplugin/platform-cursor@1.0.0-beta.4':
-    resolution: {integrity: sha512-ZZbZvvFKy8bp5gBvnHZiZ+JbQL9EiQQO3ooIDWRkAkyRTYUIKZHSUCWUeZMtsOiPRlElCzXYcrzpY8MJMTtGrg==}
+  '@aaplugin/platform-cursor@1.0.0':
+    resolution: {integrity: sha512-N3g+Ydl9vxaqSoxyLr/RwAQ/2hm7RQWh05pQ9Cl5+ZVPnGGGcukpshWnvvvJILUB3hrb+2WHmKmWYECpLMlrdw==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=23.5.0}
     peerDependencies:
-      '@aaplugin/kit': ^1.0.0-beta.4
+      '@aaplugin/kit': ^1.0.0
 
   '@aaplugin/platform-opencode@1.0.0-beta.4':
     resolution: {integrity: sha512-y5qY+3ptwP0S6VBLHkIE2spqbdI/LAOPRwKdj8BuF8WudvN7Z7wZHKhhBplXrujq4qW3XLxAzJ0OD/lO+dOZCQ==}
@@ -1385,6 +1385,7 @@ packages:
   image-size@2.0.2:
     resolution: {integrity: sha512-IRqXKlaXwgSMAMtpNzZa1ZAe8m+Sa1770Dhk8VkSsP9LS+iHD62Zd8FQKs8fbPiagBE7BzoFX23cxFnwshpV6w==}
     engines: {node: '>=16.x'}
+    deprecated: Use latest 2.x please
     hasBin: true
 
   imurmurhash@0.1.4:
@@ -2132,11 +2133,11 @@ packages:
 
 snapshots:
 
-  '@aaplugin/extension-hooks@1.0.0-beta.4(@aaplugin/kit@1.0.0-beta.4(@types/node@26.2.0))':
+  '@aaplugin/extension-hooks@1.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))':
     dependencies:
-      '@aaplugin/kit': 1.0.0-beta.4(@types/node@26.2.0)
+      '@aaplugin/kit': 1.0.0(@types/node@26.2.0)
 
-  '@aaplugin/kit@1.0.0-beta.4(@types/node@26.2.0)':
+  '@aaplugin/kit@1.0.0(@types/node@26.2.0)':
     dependencies:
       '@inquirer/prompts': 8.7.0(@types/node@26.2.0)
       commander: 14.0.1
@@ -2146,35 +2147,35 @@ snapshots:
     transitivePeerDependencies:
       - '@types/node'
 
-  '@aaplugin/platform-antigravity@1.0.0-beta.4(@aaplugin/kit@1.0.0-beta.4(@types/node@26.2.0))':
+  '@aaplugin/platform-antigravity@1.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))':
     dependencies:
-      '@aaplugin/kit': 1.0.0-beta.4(@types/node@26.2.0)
+      '@aaplugin/kit': 1.0.0(@types/node@26.2.0)
 
-  '@aaplugin/platform-claude-code@1.0.0-beta.4(@aaplugin/kit@1.0.0-beta.4(@types/node@26.2.0))':
+  '@aaplugin/platform-claude-code@1.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))':
     dependencies:
-      '@aaplugin/kit': 1.0.0-beta.4(@types/node@26.2.0)
+      '@aaplugin/kit': 1.0.0(@types/node@26.2.0)
 
-  '@aaplugin/platform-codex@1.0.0-beta.4(@aaplugin/kit@1.0.0-beta.4(@types/node@26.2.0))':
+  '@aaplugin/platform-codex@1.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))':
     dependencies:
-      '@aaplugin/kit': 1.0.0-beta.4(@types/node@26.2.0)
+      '@aaplugin/kit': 1.0.0(@types/node@26.2.0)
       image-size: 2.0.2
       saxes: 6.0.0
       yaml: 2.9.0
 
-  '@aaplugin/platform-cursor@1.0.0-beta.4(@aaplugin/kit@1.0.0-beta.4(@types/node@26.2.0))':
+  '@aaplugin/platform-cursor@1.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))':
     dependencies:
-      '@aaplugin/kit': 1.0.0-beta.4(@types/node@26.2.0)
+      '@aaplugin/kit': 1.0.0(@types/node@26.2.0)
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       picomatch: 4.0.7
 
-  '@aaplugin/platform-opencode@1.0.0-beta.4(@aaplugin/kit@1.0.0-beta.4(@types/node@26.2.0))':
+  '@aaplugin/platform-opencode@1.0.0-beta.4(@aaplugin/kit@1.0.0(@types/node@26.2.0))':
     dependencies:
-      '@aaplugin/kit': 1.0.0-beta.4(@types/node@26.2.0)
+      '@aaplugin/kit': 1.0.0(@types/node@26.2.0)
 
-  '@aaplugin/platform-pi@1.0.0-beta.4(@aaplugin/kit@1.0.0-beta.4(@types/node@26.2.0))':
+  '@aaplugin/platform-pi@1.0.0-beta.4(@aaplugin/kit@1.0.0(@types/node@26.2.0))':
     dependencies:
-      '@aaplugin/kit': 1.0.0-beta.4(@types/node@26.2.0)
+      '@aaplugin/kit': 1.0.0(@types/node@26.2.0)
 
   '@antfu/eslint-config@9.3.0(@typescript-eslint/typescript-estree@8.68.0(typescript@6.0.3))(@typescript-eslint/utils@8.68.0(eslint@10.8.1)(typescript@6.0.3))(@vue/compiler-sfc@3.5.42)(eslint@10.8.1)(typescript@6.0.3)(vitest@4.1.10(@types/node@26.2.0)(vite@8.2.2(@types/node@26.2.0)(yaml@2.9.0)))':
     dependencies:

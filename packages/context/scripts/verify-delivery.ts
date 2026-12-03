@@ -85,6 +85,25 @@ function request(file: string, cwd: string): Promise<unknown> {
   })
 }
 
+/** 若本机 PATH 存在 agy CLI，则执行官方严格校验；缺失时显式报告跳过而不破坏离线 CI。 */
+function verifyAntigravityCli(pluginDir: string): Promise<'verified' | 'skipped'> {
+  return new Promise((resolve, reject) => {
+    execFile('agy', ['plugin', 'validate', '--strict', '--json', pluginDir], { timeout: 15_000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
+      if (error !== null) {
+        // 区分 CLI 未安装（ENOENT）与官方校验失败。
+        const code = 'code' in error ? error.code : undefined
+        if (code === 'ENOENT') {
+          resolve('skipped')
+          return
+        }
+        reject(new Error(`agy plugin validate failed: ${stderr || stdout || error.message}`))
+        return
+      }
+      resolve('verified')
+    })
+  })
+}
+
 /**
  * 只读验证发布工作流选择的完整交付单元，包括角色、许可证和真实 Runtime 响应。
  *
@@ -127,7 +146,7 @@ export async function verifyDelivery(packageRoot: string, platform: keyof typeof
   const index = await fs.readFile(path.join(content, 'runtime/agents/index.md'), 'utf8')
   assert(index.includes(`Platform: ${platform}.`))
   // 当前宿主是否使用原生 Agent 而非私有 Markdown 资源。
-  const native = ['claude-code', 'cursor', 'opencode'].includes(platform)
+  const native = ['claude-code', 'cursor', 'antigravity', 'opencode'].includes(platform)
   for (const id of roleIds) {
     // 当前文件相对所属根目录的稳定路径。
     const relative = native ? `../../agents/${id}.md` : `./${id}.md`
@@ -145,12 +164,55 @@ export async function verifyDelivery(packageRoot: string, platform: keyof typeof
       assert.equal(metadata.delivery, 'private-runtime-resource')
       assert(!skills.some(skill => skill.includes(id)), 'Private roles must not become public Skills')
     }
+    if (platform === 'antigravity') {
+      assert.equal(metadata.name, id)
+      assert.equal(metadata.mainAgent, false)
+      assert.equal(metadata.subagent, true)
+      assert.equal(metadata.model, id === 'reflector' ? 'inherit' : 'pro')
+      assert(Array.isArray(metadata.tools) && metadata.tools.length > 0)
+    }
     if (platform === 'opencode') {
       assert.equal(metadata.mode, 'subagent')
       assert.deepEqual(metadata.permission, { edit: id === 'investigator' ? 'deny' : 'allow', bash: id === 'investigator' ? 'allow' : 'deny', task: 'deny', webfetch: 'deny' })
     }
     if (platform === 'cursor')
       assert.deepEqual(Object.keys(metadata).sort(), ['description', 'name'])
+  }
+  if (platform === 'antigravity') {
+    // 源码包的元数据清单，用于核对 Antigravity Manifest 与包身份一致。
+    const pkg = JSON.parse(await fs.readFile(path.join(packageRoot, 'package.json'), 'utf8'))
+    // Antigravity 官方 Manifest 必须携带完整元数据和推荐启动提示词。
+    const manifest = JSON.parse(await fs.readFile(path.join(unit, 'plugin.json'), 'utf8'))
+    assert.equal(manifest.$schema, 'https://antigravity.google/schemas/v1/plugin.json')
+    assert.equal(manifest.name, 'context')
+    assert.equal(manifest.displayName, 'Plugydown Context')
+    assert.equal(manifest.version, pkg.version)
+    assert.equal(manifest.description, pkg.description)
+    assert.deepEqual(manifest.author, pkg.author)
+    assert.equal(manifest.homepage, pkg.homepage)
+    assert.equal(manifest.repository, pkg.repository)
+    assert.equal(manifest.license, pkg.license)
+    assert.deepEqual(manifest.keywords, pkg.keywords)
+    assert(Array.isArray(manifest.suggestedPrompts) && manifest.suggestedPrompts.length === 3)
+    // Antigravity hooks.json 必须采用扁平 SessionStart 处理器与相对路径命令。
+    const hooksText = await fs.readFile(path.join(unit, 'hooks.json'), 'utf8')
+    assert(!hooksText.includes('ANTIGRAVITY_PLUGIN_ROOT'))
+    // 解析后的 Antigravity Hook 组配置对象。
+    const hooksConfig = JSON.parse(hooksText)
+    assert.deepEqual(Object.keys(hooksConfig), ['aaplugin-hooks'])
+    assert.deepEqual(hooksConfig['aaplugin-hooks'].SessionStart, [{
+      type: 'command',
+      command: 'node ./hooks/session-start/handler.mjs antigravity',
+    }])
+    // 所有转换后的命令 Skill 均带插件前缀并禁止模型隐式误触发。
+    for (const command of ['compact', 'init', 'migrate', 'prune', 'update']) {
+      // 当前命令转换后的 Antigravity Skill 正文。
+      const skillText = await fs.readFile(path.join(unit, `skills/context-${command}/SKILL.md`), 'utf8')
+      // 当前命令转换后的 Antigravity Skill front matter。
+      const skillMeta = parse(skillText.split('\n---\n')[0]!.slice(4))
+      assert.equal(skillMeta.name, `context-${command}`)
+      assert.equal(skillMeta['disable-model-invocation'], true)
+    }
   }
   if (platform === 'claude-code') {
     // 已解析的事务阶段、冻结输入和恢复事实。
@@ -202,6 +264,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         first = result
         process.stdout.write(`${platform}: delivery verified\n`)
       }
+      // 若环境已安装 agy CLI，补充执行 Antigravity 官方严格插件校验。
+      const agyStatus = await verifyAntigravityCli(path.join(packageRoot, 'dist/antigravity', deliveries.antigravity))
+      process.stdout.write(
+        agyStatus === 'verified'
+          ? 'antigravity: official agy plugin validate --strict passed\n'
+          : 'antigravity: [skip] agy CLI not on PATH; skipped official plugin validator\n',
+      )
     }
     finally {
       await fs.rm(business, { recursive: true, force: true })

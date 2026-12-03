@@ -1,7 +1,7 @@
 # Plugydown
 
 AI 工作流技能 monorepo。每个子包是一个用 [AAPlugin](https://github.com/wh1teAlter/aaplugin)
-构建、交付 Claude Code、Codex、Cursor、Antigravity CLI、OpenCode 与 Pi 的产品。
+构建、交付 Claude Code、Codex、Cursor、Antigravity、OpenCode 与 Pi 的产品。
 
 ## 子包
 

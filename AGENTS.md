@@ -3,7 +3,7 @@
 ## 项目定位
 
 Plugydown 是 AI 工作流技能 monorepo。每个子包用 AAPlugin 从同一份源码交付 Claude Code、
-Codex、Cursor、Antigravity CLI、OpenCode 与 Pi。子包是**产品**，不是框架；框架能力属于上游 AAPlugin。
+Codex、Cursor、Antigravity、OpenCode 与 Pi。子包是**产品**，不是框架；框架能力属于上游 AAPlugin。
 
 ## 技术与工具约束
 
@@ -19,8 +19,8 @@ Codex、Cursor、Antigravity CLI、OpenCode 与 Pi。子包是**产品**，不�
 
 AAPlugin 依赖**必须使用精确版本**，集中在 `pnpm-workspace.yaml` 的 catalog。
 
-理由：`@aaplugin/*` 处于 beta，range 会在下一个 beta 发布时静默替换构建器，而构建器变更
-直接改变产物字节 —— 字节等价是产品验收项。升级构建器必须是显式动作。
+理由：构建器变更直接改变产物字节 —— 字节等价是产品验收项。无论核心/平台是否已发布正式版或仍处于 beta，
+range 都可能在新版本发布时静默替换构建器，升级构建器必须是显式动作。
 
 最终产品依赖**不得**使用 `file:`、指向仓库外的 `workspace:`、或 Git SHA/URL。
 

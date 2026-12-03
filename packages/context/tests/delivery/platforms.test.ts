@@ -1,7 +1,9 @@
 import type { BuildReport } from '@aaplugin/kit'
+import { execFile } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { runProject } from '@aaplugin/kit'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -52,7 +54,7 @@ describe('published six-platform Context delivery', () => {
     expect(compatibility.find(entry => entry.subject === 'runtime:context')?.level).toBe('native')
     for (const id of ['investigator', 'recorder', 'reflector']) {
       expect(compatibility.find(entry => entry.subject === `internal-role:${id}` && entry.capability === 'role-delivery')?.level)
-        .toBe(['claude-code', 'cursor', 'opencode'].includes(platform) ? 'native' : 'transform')
+        .toBe(['claude-code', 'cursor', 'antigravity', 'opencode'].includes(platform) ? 'native' : 'transform')
     }
     expect(compatibility.every(entry => entry.level === 'native' || entry.level === 'transform')).toBe(true)
   })
@@ -95,7 +97,7 @@ function withoutCursorRoles() {
     }
   })
 
-  it.each(['legacy', 'current', 'incomplete'])('delivers SessionStart discovery for %s Context through actual OpenCode and Pi callbacks', async (layout) => {
+  it.each(['legacy', 'current', 'incomplete'])('delivers SessionStart discovery for %s Context through actual Antigravity, OpenCode and Pi hooks', async (layout) => {
     // 专门验证会话启动 Hook 的隔离业务仓库。
     const startupBusiness = path.join(root, `startup-${layout}`)
     await fs.mkdir(path.join(startupBusiness, 'context'), { recursive: true })
@@ -149,6 +151,49 @@ function withoutCursorRoles() {
     messages.length = 0
     await events.get('session_start')!({}, context(business))
     expect(messages).toEqual([[{ customType: 'aaplugin-hook', content: skipHint, display: false }, { triggerTurn: false }]])
+
+    /** 以真实 Antigravity camelCase SessionStart payload 验证独立子进程 Handler 输出。 */
+    const runAntigravityHook = (cwd: string): Promise<unknown> => new Promise((resolve, reject) => {
+      // 已构建的 Antigravity 插件交付根目录。
+      const pluginRoot = path.join(root, 'dist/antigravity/plugin')
+      // 复制当前环境变量并显式剔除旧版无效变量，确保仅依赖官方 PLUGIN_ROOT。
+      const hookEnv: NodeJS.ProcessEnv = { ...process.env, PLUGIN_ROOT: pluginRoot, PLUGIN_DATA: path.join(root, '.agy-data') }
+      delete hookEnv.ANTIGRAVITY_PLUGIN_ROOT
+      // 按 Antigravity 宿主契约以插件根为 cwd、相对路径调用独立 Hook 处理器。
+      const child = execFile(
+        process.execPath,
+        ['./hooks/session-start/handler.mjs', 'antigravity'],
+        {
+          cwd: pluginRoot,
+          env: hookEnv,
+          timeout: 10_000,
+          maxBuffer: 1024 * 1024,
+        },
+        (error, stdout, stderr) => {
+          if (error !== null) {
+            reject(error)
+            return
+          }
+          expect(stderr).toBe('')
+          resolve(JSON.parse(stdout))
+        },
+      )
+      child.stdin!.end(JSON.stringify({
+        conversationId: 'context-session',
+        workspacePaths: [cwd],
+        transcriptPath: '/tmp/transcript.jsonl',
+        artifactDirectoryPath: '/tmp/artifacts',
+        modelName: 'auto',
+        hookEventName: 'SessionStart',
+        cwd,
+      }))
+    })
+    expect(await runAntigravityHook(startupBusiness)).toEqual({
+      injectSteps: [{ systemMessage: { systemMessage: hint } }],
+    })
+    expect(await runAntigravityHook(business)).toEqual({
+      injectSteps: [{ systemMessage: { systemMessage: skipHint } }],
+    })
   })
 
   it('rejects a canonical Agent collision before publishing', async () => {
