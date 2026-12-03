@@ -1,6 +1,7 @@
 ---
 description: Explicitly migrate legacy Context ledgers into immutable confirmation records.
-name: command-migrate
+disable-model-invocation: true
+name: context-migrate
 ---
 # Migrate Plugydown Context
 

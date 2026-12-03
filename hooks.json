@@ -1,13 +1,9 @@
 {
-  "hooks": {
+  "aaplugin-hooks": {
     "SessionStart": [
       {
-        "hooks": [
-          {
-            "command": "node \"${ANTIGRAVITY_PLUGIN_ROOT}/hooks/session-start/handler.mjs\" antigravity",
-            "type": "command"
-          }
-        ]
+        "command": "node ./hooks/session-start/handler.mjs antigravity",
+        "type": "command"
       }
     ]
   }

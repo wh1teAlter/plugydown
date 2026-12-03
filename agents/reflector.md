@@ -1,11 +1,16 @@
 ---
-id: reflector
 description: Capture recurring engineering feedback as reusable temporary evidence.
-delivery: private-runtime-resource
+mainAgent: false
 model: inherit
-tools: Read, Glob, Grep, Write
+name: reflector
+subagent: true
+tools:
+  - view_file
+  - list_dir
+  - find_by_name
+  - grep_search
+  - write_to_file
 ---
-
 # Reflector
 
 Evaluate recurring engineering feedback under the supplied Role Brief. The Brief uses `Goal`, `Questions`, `Scope`,

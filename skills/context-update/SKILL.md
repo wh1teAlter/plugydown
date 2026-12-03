@@ -1,6 +1,7 @@
 ---
 description: Review changed Context inputs and update only the authorized knowledge that needs editing.
-name: command-update
+disable-model-invocation: true
+name: context-update
 ---
 # Update Plugydown Context
 

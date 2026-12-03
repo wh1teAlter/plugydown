@@ -1,6 +1,7 @@
 ---
 description: Converge Plugydown Context without losing unique knowledge or source coverage.
-name: command-prune
+disable-model-invocation: true
+name: context-prune
 ---
 # Prune Plugydown Context
 

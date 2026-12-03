@@ -1,3 +1,24 @@
 {
-  "name": "context"
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "author": {
+    "name": "wh1teAlter",
+    "url": "https://github.com/wh1teAlter"
+  },
+  "description": "Persistent repository knowledge and engineering workflows.",
+  "displayName": "Plugydown Context",
+  "homepage": "https://github.com/wh1teAlter/plugydown",
+  "keywords": [
+    "plugydown",
+    "repository-knowledge",
+    "ai-workflow"
+  ],
+  "license": "MIT",
+  "name": "context",
+  "repository": "https://github.com/wh1teAlter/plugydown",
+  "suggestedPrompts": [
+    "Use Plugydown Context to understand this repository before making changes.",
+    "Initialize Plugydown Context for this repository.",
+    "Update Plugydown Context after this engineering task."
+  ],
+  "version": "0.9.2"
 }

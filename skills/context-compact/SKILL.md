@@ -1,6 +1,7 @@
 ---
 description: Retain bounded Context confirmations through the repository's single mainline maintenance workflow.
-name: command-compact
+disable-model-invocation: true
+name: context-compact
 ---
 # Compact Context confirmations
 

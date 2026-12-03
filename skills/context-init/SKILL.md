@@ -1,6 +1,7 @@
 ---
 description: Establish Plugydown Context for a repository that has no formal Context.
-name: command-init
+disable-model-invocation: true
+name: context-init
 ---
 # Initialize Plugydown Context
 
