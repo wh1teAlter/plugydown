@@ -8,6 +8,7 @@ import type {
   PackageContribution,
   PlatformContributor,
 } from '@aaplugin/kit/sdk'
+import type { AntigravityPackageComponent } from '@aaplugin/platform-antigravity'
 import type { ClaudePackageComponent } from '@aaplugin/platform-claude-code'
 import type { CursorPackageComponent } from '@aaplugin/platform-cursor'
 import type { OpenCodePackageComponent } from '@aaplugin/platform-opencode'
@@ -212,9 +213,11 @@ async function roleIndex(
         'Delegate the same Role Brief to the named native Agent. Agent definition paths below are relative to this index.',
         platform === CLAUDE_CODE
           ? 'Claude Code receives the role model and tool metadata through its native Agent configuration.'
-          : platform === OPENCODE
-            ? 'OpenCode uses its default model. Read/glob/grep are enabled; Investigator may use bash, Recorder and Reflector may use edit. The webfetch and task tools are disabled. Bash can still write files or access the network; the Brief governs those actions. Edit covers writing and editing; the Brief narrows allowed paths.'
-            : 'Cursor uses its default model and tools. Model preferences and the listed tool names are guidance; this Plugin does not enforce per-role tool grants.',
+          : platform === ANTIGRAVITY
+            ? 'Antigravity registers each internal role as a background Subagent (mainAgent: false, subagent: true) with its model tier and tool allowlist. File write tools still do not enforce candidate-only filesystem paths; the Role Brief governs allowed writes.'
+            : platform === OPENCODE
+              ? 'OpenCode uses its default model. Read/glob/grep are enabled; Investigator may use bash, Recorder and Reflector may use edit. The webfetch and task tools are disabled. Bash can still write files or access the network; the Brief governs those actions. Edit covers writing and editing; the Brief narrows allowed paths.'
+              : 'Cursor uses its default model and tools. Model preferences and the listed tool names are guidance; this Plugin does not enforce per-role tool grants.',
       ]
     : [
         'Read the matching private Markdown resource relative to this index, then execute its Role Brief inline.',
@@ -244,6 +247,57 @@ async function roleIndex(
     }),
   }
 }
+
+/** 按角色权限映射 Antigravity 原生工具白名单，不替代 Role Brief 写范围授权。 */
+function antigravityRoleTools(role: InternalRole): readonly string[] {
+  if (role.id === 'investigator')
+    return ['view_file', 'list_dir', 'find_by_name', 'grep_search', 'run_command']
+  if (role.id === 'recorder')
+    return ['view_file', 'list_dir', 'find_by_name', 'grep_search', 'write_to_file', 'replace_file_content', 'multi_replace_file_content']
+  return ['view_file', 'list_dir', 'find_by_name', 'grep_search', 'write_to_file']
+}
+
+// 将规范角色交付为 Antigravity 原生后台 Subagent 的贡献器。
+const antigravityContributor: PlatformContributor<readonly InternalRole[], AntigravityPackageComponent> = Object.freeze({
+  platform: ANTIGRAVITY,
+  platformApiVersion: '1' as const,
+  /**
+   * 在平台贡献阶段交付 Antigravity 原生 Subagent，并返回调用索引及兼容性说明。
+   *
+   * @param context - AAPlugin 提供的当前构建阶段上下文。
+   * @param roles - 由前置发现或校验阶段传入的角色集合。
+   * @returns 平台组件、资源资产与兼容性事实，由构建器负责最终写入。
+   * @throws 资源创建失败交由 AAPlugin 构建生命周期报告，不自行修改平台产物。
+   * @remarks 调用阶段：由 AAPlugin 配置或对应构建生命周期调用；产物写入由框架负责。
+   */
+  async contribute(
+    context: ContributionContext,
+    roles: Readonly<readonly InternalRole[]>,
+  ): Promise<PackageContribution<AntigravityPackageComponent>> {
+    return {
+      assets: [await roleIndex(context, roles, ANTIGRAVITY, 'runtime', 'native')],
+      components: roles.map(role => ({
+        subject: `internal-role:${role.id}`,
+        value: {
+          kind: 'native-agent' as const,
+          id: role.id,
+          description: role.description,
+          body: role.body,
+          model: role.model,
+          mainAgent: false,
+          subagent: true,
+          tools: antigravityRoleTools(role),
+        },
+      })),
+      compatibility: roles.map(role => ({
+        subject: `internal-role:${role.id}`,
+        capability: 'role-delivery',
+        level: 'native' as const,
+        reason: 'Antigravity receives a native Subagent with model tier and tool allowlist; write scope remains governed by the Role Brief.',
+      })),
+    }
+  },
+})
 
 // 将规范角色交付为 Cursor 原生 Agent 的贡献器。
 const cursorContributor: PlatformContributor<readonly InternalRole[], CursorPackageComponent> = Object.freeze({
@@ -400,7 +454,7 @@ export default function internalRoles(): Extension<
           claudeContributor,
           privateContributor(CODEX),
           cursorContributor,
-          privateContributor(ANTIGRAVITY),
+          antigravityContributor,
           openCodeContributor,
           privateContributor(PI),
         ] as readonly PlatformContributor<readonly InternalRole[], JsonObject>[],

@@ -52,7 +52,13 @@ export default defineConfig({
       },
     }),
     cursor(),
-    antigravity(),
+    antigravity({
+      suggestedPrompts: [
+        'Use Plugydown Context to understand this repository before making changes.',
+        'Initialize Plugydown Context for this repository.',
+        'Update Plugydown Context after this engineering task.',
+      ],
+    }),
     openCode(),
     pi(),
   ],
