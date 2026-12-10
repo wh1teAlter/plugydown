@@ -59,6 +59,11 @@ codex plugin marketplace add wh1teAlter/plugydown --ref release-codex
 codex plugin add context@context-codex
 ```
 
+安装或升级后，在 Codex 的 Hooks 设置或 CLI 的 `/hooks` 中复核 `context@context-codex` 的
+`SessionStart`，确认已启用且状态为 `trusted`，再开启新会话。插件内容变化时可能需要重新审核。
+读取发布分支的脚本应按 `.agents/plugins/marketplace.json` 中 `context` 的 `source.path` 定位插件。
+使用集中保留工作流时，先同步两份模板，再更新固定的发行提交。
+
 升级只在版本号变化时生效：Claude Code 先 `claude plugin marketplace update context-claude-code` 再
 `claude plugin update context@context-claude-code`，然后重启会话。
 
@@ -143,7 +148,10 @@ Pi 原生支持 npm，但本产品保持私有源码包和 Git release 分支发
 
 调用 `node "<绝对 Runtime 路径>"` 时保持 cwd 为业务仓库根。不要假定 hooks 中的 `${PLUGIN_ROOT}` 等变量
 在普通 Skill 正文或任意 shell 中也会展开。Runtime 的唯一调用协议见随 Skill 交付的 `references/runtime.md`。
-SessionStart Hook 是尽力而为的知识发现提示；没有 `context/` 的新仓库需先主动运行 Init。
+Codex 的 SessionStart 从最近的 Git 仓库或工作树根目录发现 `context/`，在 Git 仓库外使用启动目录。
+发现知识库后只读查询一次 `frontier.query`（深度 1），在 4 KiB 内提供领域 ID 和简介。空间不足时先保留 ID，
+截断或分页时标记索引不完整。查询限时 1.5 秒，Hook 限时 3 秒。查询失败时按提示运行 `repository.inspect`。
+使用正式知识前仍须执行该检查。其他宿主沿用目录发现提示。新仓库需主动运行 Init。
 
 Cursor 的模型与工具偏好仅作为说明；Antigravity 注册后台原生 Subagent 并声明模型档位与工具白名单，OpenCode 配置原生工具与权限，但两者均不强制限定候选目录。私有角色模式不创建
 独立 Agent，也不隔离模型或工具。各平台的授权、Recorder 与 Investigator 分工和 Main Assistant 最终批准规则相同。

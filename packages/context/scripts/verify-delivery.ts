@@ -105,6 +105,23 @@ function verifyAntigravityCli(pluginDir: string): Promise<'verified' | 'skipped'
 }
 
 /**
+ * 从 Codex 清单定位 Context 的实际安装来源。
+ * @param distribution - 构建完成的 Marketplace 根目录。
+ * @returns 安装来源的绝对路径。
+ * @throws 清单缺失、条目不唯一或来源越界时停止验收。
+ */
+export async function codexPluginRoot(distribution: string): Promise<string> {
+  // 新构建只接受独立插件目录，避免宿主安装时再次复制市场仓库的 Git 元数据。
+  const catalog = JSON.parse(await fs.readFile(path.join(distribution, '.agents/plugins/marketplace.json'), 'utf8'))
+  const entries = catalog.plugins.filter((entry: { name: string }) => entry.name === 'context')
+  assert.equal(entries.length, 1)
+  const { source } = entries[0]
+  assert.equal(source.source, 'local')
+  assert.equal(source.path, './plugins/context')
+  return path.resolve(distribution, source.path)
+}
+
+/**
  * 只读验证发布工作流选择的完整交付单元，包括角色、许可证和真实 Runtime 响应。
  *
  * @param packageRoot - 插件源码包根目录。
@@ -115,8 +132,9 @@ function verifyAntigravityCli(pluginDir: string): Promise<'verified' | 'skipped'
  * @remarks 调用阶段：aaplugin build 完成后的交付验收；只读访问已构建产物。
  */
 export async function verifyDelivery(packageRoot: string, platform: keyof typeof deliveries, businessRoot: string) {
-  // 发布工作流实际选择的完整交付单元目录。
-  const unit = path.join(packageRoot, 'dist', platform, deliveries[platform])
+  // Codex 按市场清单安装插件，交付校验也从同一入口定位资源。
+  const distribution = path.join(packageRoot, 'dist', platform, deliveries[platform])
+  const unit = platform === 'codex' ? await codexPluginRoot(distribution) : distribution
   // 当前平台放置 Runtime 与 Skill 的内容根目录。
   const content = platform === 'opencode' ? path.join(unit, '.opencode') : unit
   // 当前文档或交付单元实际包含的文件快照。

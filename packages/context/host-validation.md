@@ -33,6 +33,16 @@ Node 子进程或模拟 callback 的结果代替。六个平台的完整目录�
 6. 对每项记录宿主版本、安装来源、发现结果、实际 Runtime 路径、响应和 Hook 行为。失败项保留实际错误，
    不能因 `aaplugin validate` 通过就标为通过。
 
+## Codex 安装与会话检查
+
+1. 从同一发行提交独立克隆两份市场，检查清单来源为 `./plugins/context`。比对两份插件目录的文件路径、
+   权限和字节，并确认安装缓存内没有市场仓库的 `.git` 和 `.agents/plugins/marketplace.json`。
+2. 在 Hooks 设置中审核当前版本。对目标业务目录调用 App Server 的 `hooks/list`，核对
+   `context@context-codex` 的 `sessionStart` 已启用且 `trustStatus` 为 `trusted`。内容升级后重新检查。
+3. 从含 Context 的工作树子目录开启新会话，核对 Hook 完成事件与模型收到的领域索引、相对根路径；
+   确认后续 `repository.inspect` 在同一业务根执行。另测嵌套仓库、缺失、损坏与超预算场景。
+4. 分别记录安装、信任、Hook 进程结果与真实会话注入证据。交付测试仅覆盖构建产物及模拟宿主输入。
+
 本次开发的真实宿主会话验收尚未执行；需维护者准备宿主后按此表补充。
 
 ## 0.9 集中保留专项验收（真实 CI 待执行）

@@ -19,8 +19,8 @@ catalogs:
       specifier: 1.0.0
       version: 1.0.0
     '@aaplugin/platform-codex':
-      specifier: 1.0.0
-      version: 1.0.0
+      specifier: 2.0.0
+      version: 2.0.0
     '@aaplugin/platform-cursor':
       specifier: 1.0.0
       version: 1.0.0
@@ -89,7 +89,7 @@ importers:
         version: 1.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))
       '@aaplugin/platform-codex':
         specifier: 'catalog:'
-        version: 1.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))
+        version: 2.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))
       '@aaplugin/platform-cursor':
         specifier: 'catalog:'
         version: 1.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))
@@ -137,8 +137,8 @@ packages:
     peerDependencies:
       '@aaplugin/kit': ^1.0.0
 
-  '@aaplugin/platform-codex@1.0.0':
-    resolution: {integrity: sha512-pIHCFhrw2ych9y6SjOEhn0U63jkzCsItbiSY0iLFLr3/Aqs/uxX1Hz1c5SP/K2aGh8VlcO3CTFxHvJBqzDnfQA==}
+  '@aaplugin/platform-codex@2.0.0':
+    resolution: {integrity: sha512-WcrofsMi+Ibhq7nYVhIPEhvjTir4EREdIN5V8yGeToLS5OnjXYI5fN8/cXx29sMr7re7Bvv5RDVd56BJXwXeRA==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=23.5.0}
     peerDependencies:
       '@aaplugin/kit': ^1.0.0
@@ -2155,7 +2155,7 @@ snapshots:
     dependencies:
       '@aaplugin/kit': 1.0.0(@types/node@26.2.0)
 
-  '@aaplugin/platform-codex@1.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))':
+  '@aaplugin/platform-codex@2.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))':
     dependencies:
       '@aaplugin/kit': 1.0.0(@types/node@26.2.0)
       image-size: 2.0.2

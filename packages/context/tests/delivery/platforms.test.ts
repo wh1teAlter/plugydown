@@ -1,5 +1,6 @@
 import type { BuildReport } from '@aaplugin/kit'
-import { execFile } from 'node:child_process'
+import { Buffer } from 'node:buffer'
+import { execFile, execFileSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -7,8 +8,10 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { runProject } from '@aaplugin/kit'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
 import deliveries from '../../delivery.json' with { type: 'json' }
-import { snapshot, verifyDelivery } from '../../scripts/verify-delivery.js'
+import { codexPluginRoot, snapshot, verifyDelivery } from '../../scripts/verify-delivery.js'
+import { SERVICE_DOMAIN, SERVICE_GUIDE, writeContext } from '../runtime/fixture.js'
 
 // 待验收的插件源码包根目录。
 const packageRoot = path.resolve(import.meta.dirname, '../..')
@@ -22,6 +25,24 @@ let build: BuildReport
 let config: string
 // 只包含初始平台集合的配置，供验证扩展平台后字节不变。
 let twoPlatforms: Awaited<ReturnType<typeof snapshot>>
+
+/** 从实际市场清单运行发布命令，模拟 Codex 提供的业务目录、插件目录与启动事件。 */
+async function startCodex(cwd: string): Promise<string> {
+  const plugin = await codexPluginRoot(path.join(root, 'dist/codex/marketplace'))
+  const hooks = JSON.parse(await fs.readFile(path.join(plugin, 'hooks/hooks.json'), 'utf8'))
+  const handler = hooks.hooks.SessionStart[0].hooks[0]
+  expect(handler.timeout).toBe(3)
+  const stdout = execFileSync('sh', ['-c', handler.command], {
+    cwd,
+    env: { ...process.env, PLUGIN_ROOT: plugin },
+    input: JSON.stringify({ session_id: 'context-test', cwd, source: 'startup', hook_event_name: 'SessionStart' }),
+    encoding: 'utf8',
+    timeout: 5000,
+  })
+  const { hookSpecificOutput } = JSON.parse(stdout)
+  expect(hookSpecificOutput.hookEventName).toBe('SessionStart')
+  return hookSpecificOutput.additionalContext
+}
 
 beforeAll(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'plugydown-platforms-'))
@@ -95,6 +116,63 @@ function withoutCursorRoles() {
     finally {
       await fs.writeFile(path.join(root, 'aaplugin.config.ts'), config)
     }
+  })
+
+  it('locates the installed Runtime and retention adapter via both pinned workflow templates', async () => {
+    const distribution = path.join(root, 'dist/codex/marketplace')
+    const plugin = await codexPluginRoot(distribution)
+    for (const name of ['guard', 'proposal']) {
+      const workflow = parse(await fs.readFile(path.join(plugin, `integrations/retention-${name}.yml`), 'utf8'))
+      const steps = name === 'guard' ? workflow.jobs['retention-guard'].steps : workflow.jobs.propose.steps
+      const locate = steps.find((step: { run?: string }) => step.run?.includes('CONTEXT_PLUGIN_ROOT='))
+      expect(locate['working-directory']).toBe('.scratch/evidence/context-distribution')
+      const envFile = path.join(root, `env-${name}`)
+      execFileSync('bash', ['-ec', locate.run], { cwd: distribution, env: { ...process.env, GITHUB_ENV: envFile } })
+      const installed = (await fs.readFile(envFile, 'utf8')).trim().replace(/^CONTEXT_PLUGIN_ROOT=/, '')
+      expect(await fs.realpath(installed)).toBe(await fs.realpath(plugin))
+      for (const file of ['integrations/retention.mjs', 'runtime/context/main.mjs'])
+        expect((await fs.stat(path.join(installed, file))).isFile()).toBe(true)
+    }
+  })
+
+  it('routes Codex startup from a worktree subdirectory and respects nested repositories', async () => {
+    const repo = path.join(root, 'codex-business')
+    const nested = path.join(repo, 'packages/views')
+    await fs.mkdir(nested, { recursive: true })
+    await fs.writeFile(path.join(repo, '.git'), 'gitdir: ../worktrees/example')
+    await writeContext(repo, [SERVICE_DOMAIN, SERVICE_GUIDE])
+    const before = await snapshot(repo)
+    const hint = await startCodex(nested)
+    expect(hint).toContain('../..')
+    expect(hint).toContain(SERVICE_DOMAIN.description)
+    expect(hint).not.toContain(SERVICE_GUIDE.description)
+    expect(hint).not.toContain('src/service.ts')
+    expect(await snapshot(repo)).toEqual(before)
+    await fs.mkdir(path.join(nested, '.git'))
+    expect(await startCodex(nested)).toContain('No Plugydown Context')
+    await fs.mkdir(path.join(nested, 'context'))
+    const incomplete = await startCodex(nested)
+    expect(incomplete).toContain('repository.inspect')
+    expect(incomplete).not.toContain(SERVICE_DOMAIN.description)
+    await fs.writeFile(path.join(nested, 'context/meta.json'), '{}')
+    expect(await startCodex(nested)).toContain('Legacy Context')
+  })
+
+  it('bounds Codex startup by UTF-8 bytes and marks a partial domain index', async () => {
+    const repo = path.join(root, 'codex-large')
+    await fs.mkdir(path.join(repo, '.git'), { recursive: true })
+    const domains = Array.from({ length: 101 }, (_, index) => {
+      const id = `domain-${String(index).padStart(3, '0')}`
+      return { ...SERVICE_DOMAIN, relativePath: `${id}/domain.md`, id, domain: id, description: '知识领域'.repeat(4) }
+    })
+    await writeContext(repo, domains)
+    const hint = await startCodex(repo)
+    expect(Buffer.byteLength(hint)).toBeLessThanOrEqual(4096)
+    expect(hint).toContain('domain-000')
+    expect(hint).toContain('domain-099')
+    expect(hint).not.toContain('知识领域')
+    expect(hint).toContain('Partial index')
+    expect(hint).toContain('frontier.query')
   })
 
   it.each(['legacy', 'current', 'incomplete'])('delivers SessionStart discovery for %s Context through actual Antigravity, OpenCode and Pi hooks', async (layout) => {
