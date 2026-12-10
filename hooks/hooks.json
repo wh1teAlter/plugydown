@@ -9,6 +9,7 @@
               "claude-code"
             ],
             "command": "node",
+            "timeout": 3,
             "type": "command"
           }
         ]
