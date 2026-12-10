@@ -5,6 +5,7 @@
         "hooks": [
           {
             "command": "node \"${PLUGIN_ROOT}/hooks/session-start/handler.mjs\" codex",
+            "timeout": 3,
             "type": "command"
           }
         ]
