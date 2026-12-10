@@ -29,6 +29,12 @@ jobs:
           ref: ${{ vars.CONTEXT_DISTRIBUTION_REVISION }}
           path: .scratch/evidence/context-distribution
           persist-credentials: false
+      - name: Locate Context in the pinned marketplace
+        working-directory: .scratch/evidence/context-distribution
+        run: |
+          source_path=$(node -p "require('./.agents/plugins/marketplace.json').plugins.find(p => p.name === 'context').source.path")
+          [[ "$source_path" == ./ || "$source_path" == ./plugins/context ]]
+          echo "CONTEXT_PLUGIN_ROOT=$PWD/${source_path#./}" >> "$GITHUB_ENV"
       - name: Check ownership and actual merge-result facts
         env:
           EXPECTED_ACTOR: ${{ vars.CONTEXT_MAINTENANCE_ACTOR }}
@@ -37,9 +43,10 @@ jobs:
           import { readFileSync } from 'node:fs'
           import { execFileSync } from 'node:child_process'
           import { resolve } from 'node:path'
-          import { auditContribution, verifyRetention, verifyRetentionMerge } from './.scratch/evidence/context-distribution/integrations/retention.mjs'
+          const plugin = process.env.CONTEXT_PLUGIN_ROOT
+          const { auditContribution, verifyRetention, verifyRetentionMerge } = await import(resolve(plugin, 'integrations/retention.mjs'))
           const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
-          const options = { root: process.cwd(), runtime: resolve('.scratch/evidence/context-distribution/runtime/context/main.mjs') }
+          const options = { root: process.cwd(), runtime: resolve(plugin, 'runtime/context/main.mjs') }
           if (event.pull_request) {
             const pr = event.pull_request
             const owned = process.env.EXPECTED_ACTOR && pr.user.login === process.env.EXPECTED_ACTOR && pr.head.repo?.full_name === process.env.GITHUB_REPOSITORY && pr.head.ref.startsWith('context-retention/')

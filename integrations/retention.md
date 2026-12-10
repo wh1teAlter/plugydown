@@ -25,6 +25,10 @@ The two supplied YAML files are repository workflow templates, not activated plu
 the business repository's .github/workflows directory. They assume the primary branch is main; update both templates
 together if the repository uses a different primary branch.
 
+When moving to a distribution with the plugin under `plugins/context/`, update both workflow templates before
+changing `CONTEXT_DISTRIBUTION_REVISION`. They resolve the plugin from the pinned checkout's
+`.agents/plugins/marketplace.json` and accept both the original root and the isolated plugin directory.
+
 1. Keep .scratch/ ignored. No npm dependencies, models or personal plugin installation are needed by the worker.
 2. Set CONTEXT_DISTRIBUTION_REVISION to a verified full commit SHA from the official release-codex distribution branch
    for Context 0.9 or newer. The context--vVERSION source tag is not a distribution. Both workflows load the same pinned

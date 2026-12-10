@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const hooks = [{"id":"session-start","event":"SessionStart","timeout":30000}];
+const hooks = [{"id":"session-start","event":"SessionStart","timeout":3000}];
 const pluginFile = fileURLToPath(import.meta.url);
 const workspaceRoot = path.resolve(path.dirname(pluginFile), '../..');
 
