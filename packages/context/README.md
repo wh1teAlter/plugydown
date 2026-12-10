@@ -59,6 +59,11 @@ codex plugin marketplace add wh1teAlter/plugydown --ref release-codex
 codex plugin add context@context-codex
 ```
 
+安装或升级后，在 Codex 的 Hooks 设置或 CLI 的 `/hooks` 中复核 `context@context-codex` 的
+`SessionStart`，确认已启用且状态为 `trusted`，再开启新会话。插件内容变化时可能需要重新审核。
+读取发布分支的脚本应按 `.agents/plugins/marketplace.json` 中 `context` 的 `source.path` 定位插件。
+使用集中保留工作流时，先同步两份模板，再更新固定的发行提交。
+
 升级只在版本号变化时生效：Claude Code 先 `claude plugin marketplace update context-claude-code` 再
 `claude plugin update context@context-claude-code`，然后重启会话。
 
@@ -96,7 +101,7 @@ git clone --single-branch --branch release-antigravity https://github.com/wh1teA
 
 在 Antigravity 中，五个显式命令以带插件前缀的 Skill 暴露：`/context-init`、`/context-update`、`/context-prune`、`/context-migrate`、`/context-compact`（默认配置 `disable-model-invocation: true`，仅由用户显式触发）；三个内部角色以原生后台 Subagent（`agents/*.md`，`mainAgent: false, subagent: true`）注册。升级先更新对应 checkout 或插件目录，再通过 `agy plugin list --json` 确认版本与安装路径生效。
 
-OpenCode 交付业务仓库覆盖层，包含 `.opencode/` 与 `schemas/`。先取得分支：
+OpenCode 1.x 使用业务仓库覆盖层，包含 `.opencode/` 与 `schemas/`。先取得分支：
 
 ```bash
 git clone --single-branch --branch release-opencode https://github.com/wh1teAlter/plugydown.git ./context-opencode
@@ -113,6 +118,9 @@ opencode
 ```
 
 已有业务仓库需按正常 Git 文件变更流程合并这两个目录，审阅同名文件冲突后提交；升级也采用同样流程。
+使用 `/context-init` 初始化知识库，`/init` 留给 OpenCode。升级时核对旧版生成的
+`.opencode/commands/init.md` 和 `.opencode/plugins/aaplugin-hooks.mjs`，确认归属并合并本地修改后移除旧文件。
+会话入口由 OpenCode 1.x 自动发现 `.opencode/plugins/aaplugin-hooks.js`。
 不要覆盖已有的 `.opencode/` 或 `opencode.json` 配置。这不是 npm Hook plugin，OpenCode 的 npm loader
 不能安装完整 Skill/Agent/Runtime 目录；这里不提供虚构的一条原生 Git-ref 安装命令。
 
@@ -123,6 +131,8 @@ pi install git:github.com/wh1teAlter/plugydown@release-pi
 ```
 
 本地验证也可 `pi install ./dist/pi/package`。升级使用 Pi 的 package 更新流程，然后重新加载会话。
+用 `/context-compact` 清理知识库的历史确认记录，`/compact` 由 Pi 压缩对话。重载时，当前分支有效上下文中
+最近一条同来源的启动提示与本次内容相同则跳过注入。索引变化或旧提示已被压缩移除时会重新注入。
 Pi 原生支持 npm，但本产品保持私有源码包和 Git release 分支发布，不另行发布 npm 包。生成的 `package.json`
 不会自动继承源码包的 `engines`，因此安装环境仍须自行满足 Node 24+。
 
@@ -143,7 +153,11 @@ Pi 原生支持 npm，但本产品保持私有源码包和 Git release 分支发
 
 调用 `node "<绝对 Runtime 路径>"` 时保持 cwd 为业务仓库根。不要假定 hooks 中的 `${PLUGIN_ROOT}` 等变量
 在普通 Skill 正文或任意 shell 中也会展开。Runtime 的唯一调用协议见随 Skill 交付的 `references/runtime.md`。
-SessionStart Hook 是尽力而为的知识发现提示；没有 `context/` 的新仓库需先主动运行 Init。
+六个宿主在会话启动时从最近的 Git 仓库或工作树根目录发现 `context/`，在 Git 仓库外使用启动目录。
+Cursor 优先使用明确的工作目录。缺少工作目录时，仅有一个工作区根目录才自动查询，否则提示先选择工作区。
+发现知识库后只读查询一次 `frontier.query`（深度 1），在 4 KiB 内提供领域 ID 和简介。空间不足时先保留 ID，
+截断或分页时标记索引不完整。查询限时 1.5 秒，支持超时配置的宿主将 Hook 限时设为 3 秒。
+查询失败时按提示运行 `repository.inspect`。使用正式知识前仍须执行该检查。新仓库需主动运行 Init。
 
 Cursor 的模型与工具偏好仅作为说明；Antigravity 注册后台原生 Subagent 并声明模型档位与工具白名单，OpenCode 配置原生工具与权限，但两者均不强制限定候选目录。私有角色模式不创建
 独立 Agent，也不隔离模型或工具。各平台的授权、Recorder 与 Investigator 分工和 Main Assistant 最终批准规则相同。
