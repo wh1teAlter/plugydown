@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const hooks = [{"id":"session-start","event":"SessionStart","timeout":30000}];
+const hooks = [{"id":"session-start","event":"SessionStart","timeout":3000}];
 const extensionFile = fileURLToPath(import.meta.url);
 const packageRoot = path.resolve(path.dirname(extensionFile), '..');
 const events = {
@@ -118,8 +118,14 @@ export default function aapluginHooks(pi) {
       const handler = path.join(packageRoot, 'extensions', "aaplugin-hooks", hook.id, 'handler.mjs');
       const result = await executeHook(hook, handler, 'pi', input, { cwd: input.cwd, pluginRoot: packageRoot, pluginData: path.join(packageRoot, '.pi-data') });
       if (!result) return undefined;
-      if (hook.event === 'SessionStart' && result.additionalContext)
-        pi.sendMessage({ customType: 'aaplugin-hook', content: result.additionalContext, display: false }, { triggerTurn: false });
+      if (hook.event === 'SessionStart' && result.additionalContext) {
+        // 重载会重建扩展实例，只对照当前分支中经压缩后仍有效的最近一次同源消息。
+        const hookId = "context" + ':' + hook.id;
+        const previous = context?.sessionManager?.buildContextEntries?.().findLast(entry =>
+          entry.type === 'custom_message' && entry.customType === 'aaplugin-hook' && entry.details?.hookId === hookId);
+        if (previous?.content !== result.additionalContext)
+          pi.sendMessage({ customType: 'aaplugin-hook', content: result.additionalContext, details: { hookId }, display: false }, { triggerTurn: false });
+      }
       if (hook.event === 'PreToolUse' && result.decision === 'deny')
         return { block: true, reason: result.reason || 'Blocked by aaplugin Hook.' };
       if (hook.event === 'UserPromptSubmit' && result.decision === 'deny')
