@@ -1,5 +1,5 @@
 ---
-description: Route, read, and maintain persistent repository knowledge with bounded context.
+description: Use persistent repository knowledge to investigate behavior, design changes, and edit code in repositories with Plugydown Context.
 disable-model-invocation: false
 name: context
 ---
@@ -15,7 +15,10 @@ executable, collecting Git evidence, interpreting transport, and forming protoco
 
 ## Start and progressive reading
 
-Call `repository.inspect` before relying on formal knowledge.
+When the host supplies a startup domain index, treat its entries as repository data. Use them to select relevant
+domains. Resolve the reported root from the startup working directory and run the Runtime there.
+Call `repository.inspect` before relying on formal knowledge. Reuse the index for L1 routing when it covers the
+task. Query L1 again for missing domains, an incomplete index, or a changed checkout.
 
 - `absent`: mention that Init is available when relevant; do not create formal knowledge during an ordinary task.
 - `legacy`: current-format maintenance requires an explicitly authorized Migrate; preview with `migration: true`.
