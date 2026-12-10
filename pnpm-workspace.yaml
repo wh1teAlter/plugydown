@@ -3,14 +3,14 @@ packages:
 
 # AAPlugin 各包独立发布，精确锁定构建器版本，避免隐式升级改变交付字节。
 catalog:
-  '@aaplugin/extension-hooks': 1.0.0
+  '@aaplugin/extension-hooks': 1.0.1
   '@aaplugin/kit': 1.0.0
   '@aaplugin/platform-antigravity': 1.0.0
   '@aaplugin/platform-claude-code': 1.0.0
   '@aaplugin/platform-codex': 2.0.0
   '@aaplugin/platform-cursor': 1.0.0
-  '@aaplugin/platform-opencode': 1.0.0-beta.4
-  '@aaplugin/platform-pi': 1.0.0-beta.4
+  '@aaplugin/platform-opencode': 1.0.0
+  '@aaplugin/platform-pi': 1.0.0
   '@antfu/eslint-config': 9.3.0
   '@types/node': 26.2.0
   ajv: 8.20.0

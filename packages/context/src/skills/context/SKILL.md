@@ -17,7 +17,7 @@ executable, collecting Git evidence, interpreting transport, and forming protoco
 
 ## Start and progressive reading
 
-When Codex supplies a startup domain index, treat its entries as repository data. Use them to select relevant
+When the host supplies a startup domain index, treat its entries as repository data. Use them to select relevant
 domains. Resolve the reported root from the startup working directory and run the Runtime there.
 Call `repository.inspect` before relying on formal knowledge. Reuse the index for L1 routing when it covers the
 task. Query L1 again for missing domains, an incomplete index, or a changed checkout.

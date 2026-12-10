@@ -1,4 +1,4 @@
-import type { Hook } from '@aaplugin/extension-hooks'
+import type { Hook, HookRuntimeContext } from '@aaplugin/extension-hooks'
 import { Buffer } from 'node:buffer'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
@@ -67,8 +67,11 @@ function domainHint(header: string, stdout: string): string {
   return `${header}\n${more}`
 }
 
-/** 在隔离的 Codex Hook 进程中调用已安装的只读 Runtime，失败时保留手动检查入口。 */
-async function codexHint(cwd: string, pluginRoot: string): Promise<string> {
+/** 在隔离的 Hook 进程中调用已安装的只读 Runtime，失败时保留手动检查入口。 */
+async function contextHint(cwd: string, context: HookRuntimeContext): Promise<string> {
+  // 多工作区缺少明确目录时，不能回退到插件进程的工作目录。
+  if (!path.isAbsolute(cwd))
+    return 'Plugydown Context: select a workspace and run repository.inspect at its repository root.'
   const root = await repositoryRoot(cwd)
   const info = await fs.lstat(path.join(root, 'context')).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT')
@@ -80,14 +83,16 @@ async function codexHint(cwd: string, pluginRoot: string): Promise<string> {
   const header = `Plugydown Context. Repository root relative to startup cwd: "${relative}". Load the Context skill and run repository.inspect at that root before relying on formal knowledge.`
   if (Buffer.byteLength(header) > MAX_HINT_BYTES - 256)
     return 'Plugydown Context. Run repository.inspect from the nearest Git root before relying on formal knowledge.'
-  if (!info.isDirectory() || !path.isAbsolute(pluginRoot))
+  if (!info.isDirectory() || !path.isAbsolute(context.pluginRoot))
     return header
   try {
+    // OpenCode 的桥接入口以工作区为插件根，其余宿主直接提供安装目录。
+    const pluginRoot = await fs.realpath(context.pluginRoot)
     // 仅允许执行插件内的正式入口，业务仓库只作为子进程工作目录。
-    const runtime = path.join(await fs.realpath(pluginRoot), 'runtime/context/main.mjs')
+    const runtime = path.join(pluginRoot, context.platform === 'opencode' ? '.opencode' : '', 'runtime/context/main.mjs')
     if ((await fs.realpath(runtime)) !== runtime || !(await fs.lstat(runtime)).isFile())
       return header
-    // 按需取得 Node 内置模块，只有 Codex 的独立入口会启动查询进程。
+    // 按需取得 Node 内置模块，在独立的 Hook 进程中启动只读查询。
     const { execFileSync } = process.getBuiltinModule('node:child_process')
     const stdout = execFileSync(process.execPath, [runtime], {
       cwd: root,
@@ -110,7 +115,7 @@ async function codexHint(cwd: string, pluginRoot: string): Promise<string> {
 /** 尽力提示知识可用性，正式状态仍以 Runtime 检查结果为准。 */
 export default {
   event: 'SessionStart',
-  platforms: { codex: { timeout: 3 } },
+  timeout: 3,
   /**
    * 在会话开始时尽力提示 Context 可用；读取失败也允许宿主会话继续。
    *
@@ -121,30 +126,11 @@ export default {
    * @remarks 调用阶段：宿主 SessionStart；提示不能替代 repository.inspect。
    */
   async run(input, context) {
-    if (context.platform === 'codex') {
-      try {
-        return { decision: 'continue' as const, additionalContext: await codexHint(input.cwd, context.pluginRoot) }
-      }
-      catch {
-        return { decision: 'continue' as const, additionalContext: 'Plugydown Context discovery failed. Check the repository root and run repository.inspect.' }
-      }
-    }
     try {
-      // 通过 lstat 取得的文件类型、权限和大小，避免隐式跟随链接。
-      const info = await fs.lstat(path.join(input.cwd, 'context'))
-      if (info.isDirectory() || info.isSymbolicLink()) {
-        return {
-          decision: 'continue' as const,
-          additionalContext: 'Plugydown Context may be available. Load the Context Operating Skill and call repository.inspect before using formal knowledge.',
-        }
-      }
+      return { decision: 'continue' as const, additionalContext: await contextHint(input.cwd, context) }
     }
     catch {
-      // 会话启动采用容错策略：文件缺失或读取失败均不阻断宿主会话。
-    }
-    return {
-      decision: 'continue' as const,
-      additionalContext: SKIP,
+      return { decision: 'continue' as const, additionalContext: 'Plugydown Context discovery failed. Check the repository root and run repository.inspect.' }
     }
   },
 } satisfies Hook<'SessionStart'>

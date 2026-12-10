@@ -1,7 +1,7 @@
 import type { BuildReport } from '@aaplugin/kit'
 import { Buffer } from 'node:buffer'
-import { execFile, execFileSync } from 'node:child_process'
-import { promises as fs } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { promises as fs, globSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
@@ -26,22 +26,96 @@ let config: string
 // 只包含初始平台集合的配置，供验证扩展平台后字节不变。
 let twoPlatforms: Awaited<ReturnType<typeof snapshot>>
 
-/** 从实际市场清单运行发布命令，模拟 Codex 提供的业务目录、插件目录与启动事件。 */
-async function startCodex(cwd: string): Promise<string> {
-  const plugin = await codexPluginRoot(path.join(root, 'dist/codex/marketplace'))
+/** 由宿主声明的工作目录、插件根和原生输入启动独立 Handler。 */
+function runHandler(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, input: object) {
+  return JSON.parse(execFileSync(command, args, {
+    cwd,
+    env: { ...process.env, ...env },
+    input: JSON.stringify(input),
+    encoding: 'utf8',
+    timeout: 5000,
+  }))
+}
+
+/** 从市场清单读取实际命令和参数，校验 Claude Code 与 Codex 的共同输出协议。 */
+async function startMarketplace(platform: 'claude-code' | 'codex', cwd: string): Promise<string> {
+  // Codex 的安装目录取决于市场清单中的相对来源。
+  const marketplace = path.join(root, 'dist', platform, 'marketplace')
+  const plugin = platform === 'codex' ? await codexPluginRoot(marketplace) : marketplace
   const hooks = JSON.parse(await fs.readFile(path.join(plugin, 'hooks/hooks.json'), 'utf8'))
   const handler = hooks.hooks.SessionStart[0].hooks[0]
   expect(handler.timeout).toBe(3)
-  const stdout = execFileSync('sh', ['-c', handler.command], {
-    cwd,
-    env: { ...process.env, PLUGIN_ROOT: plugin },
-    input: JSON.stringify({ session_id: 'context-test', cwd, source: 'startup', hook_event_name: 'SessionStart' }),
-    encoding: 'utf8',
-    timeout: 5000,
-  })
-  const { hookSpecificOutput } = JSON.parse(stdout)
+  const input = { session_id: 'context-test', cwd, source: 'startup', hook_event_name: 'SessionStart' }
+  const { hookSpecificOutput } = platform === 'codex'
+    ? runHandler('sh', ['-c', handler.command], cwd, { PLUGIN_ROOT: plugin }, input)
+    : runHandler(handler.command, handler.args.map((arg: string) => arg.replace(/^\$\{CLAUDE_PLUGIN_ROOT\}/, plugin)), cwd, { CLAUDE_PLUGIN_ROOT: plugin }, input)
   expect(hookSpecificOutput.hookEventName).toBe('SessionStart')
   return hookSpecificOutput.additionalContext
+}
+
+/** Cursor 在插件目录启动，通过 workspace_roots 传入业务目录。 */
+async function startCursor(roots: string[]): Promise<string> {
+  const plugin = path.join(root, 'dist/cursor/plugin')
+  const hooks = JSON.parse(await fs.readFile(path.join(plugin, 'hooks/hooks.json'), 'utf8'))
+  const { command } = hooks.hooks.sessionStart[0]
+  return runHandler('sh', ['-c', command], plugin, { CURSOR_PLUGIN_ROOT: plugin }, {
+    conversation_id: 'context-session',
+    workspace_roots: roots,
+    hook_event_name: 'sessionStart',
+  }).additional_context
+}
+
+/** 以原生 camelCase 载荷运行 Antigravity 的相对路径命令。 */
+async function startAntigravity(cwd: string): Promise<string> {
+  const plugin = path.join(root, 'dist/antigravity/plugin')
+  const hooks = JSON.parse(await fs.readFile(path.join(plugin, 'hooks.json'), 'utf8'))
+  const { command } = hooks['aaplugin-hooks'].SessionStart[0]
+  const output = runHandler('sh', ['-c', command], plugin, { PLUGIN_ROOT: plugin }, {
+    conversationId: 'context-session',
+    workspacePaths: [cwd],
+    hookEventName: 'SessionStart',
+  })
+  return output.injectSteps[0].systemMessage.systemMessage
+}
+
+/** 按 OpenCode 1.x 的发现规则加载桥接入口，验证同一会话的系统提示去重。 */
+async function startOpenCode(cwd: string): Promise<string> {
+  const workspace = path.join(root, 'dist/opencode/workspace/.opencode')
+  const entries = globSync('{plugin,plugins}/*.{ts,js}', { cwd: workspace })
+  expect(entries).toEqual(['plugins/aaplugin-hooks.js'])
+  const plugin = await import(pathToFileURL(path.join(workspace, entries[0]!)).href)
+  const callbacks = await plugin.default({ directory: cwd })
+  const output = { system: [] as string[] }
+  for (let i = 0; i < 2; i++)
+    await callbacks['experimental.chat.system.transform']({ sessionID: 'context-session' }, output)
+  await callbacks.event({ event: { type: 'server.instance.disposed' } })
+  expect(output.system).toHaveLength(1)
+  return output.system[0]!
+}
+
+/** 通过 Pi 的会话事件读取隐藏消息，验证启动时不会发起新的模型请求。 */
+async function startPi(cwd: string): Promise<string> {
+  const plugin = await import(pathToFileURL(path.join(root, 'dist/pi/package/extensions/aaplugin-hooks.mjs')).href)
+  const events = new Map<string, (event: unknown, context: unknown) => Promise<unknown>>()
+  const messages: { content: string }[] = []
+  plugin.default({
+    /** 注册测试会话的事件回调。 */
+    on: (name: string, callback: (event: unknown, context: unknown) => Promise<unknown>) => events.set(name, callback),
+    /** 记录宿主收到的隐藏消息及其触发选项。 */
+    sendMessage(message: { content: string }, options: unknown) {
+      expect(options).toEqual({ triggerTurn: false })
+      expect(message).toMatchObject({ customType: 'aaplugin-hook', details: { hookId: 'context:session-start' }, display: false })
+      messages.push(message)
+    },
+  })
+  await events.get('session_start')!({}, { cwd, sessionManager: {
+    /** 返回当前测试会话的固定身份。 */
+    getSessionId: () => 'context-session',
+    /** 新会话没有可用于去重的历史消息。 */
+    buildContextEntries: () => [],
+  } })
+  expect(messages).toHaveLength(1)
+  return messages[0]!.content
 }
 
 beforeAll(async () => {
@@ -135,27 +209,13 @@ function withoutCursorRoles() {
     }
   })
 
-  it('routes Codex startup from a worktree subdirectory and respects nested repositories', async () => {
-    const repo = path.join(root, 'codex-business')
-    const nested = path.join(repo, 'packages/views')
-    await fs.mkdir(nested, { recursive: true })
-    await fs.writeFile(path.join(repo, '.git'), 'gitdir: ../worktrees/example')
+  it('stops at the nearest nested Git repository', async () => {
+    const repo = path.join(root, 'outer')
+    const nested = path.join(repo, 'nested')
+    await fs.mkdir(path.join(nested, '.git'), { recursive: true })
+    await fs.mkdir(path.join(repo, '.git'))
     await writeContext(repo, [SERVICE_DOMAIN, SERVICE_GUIDE])
-    const before = await snapshot(repo)
-    const hint = await startCodex(nested)
-    expect(hint).toContain('../..')
-    expect(hint).toContain(SERVICE_DOMAIN.description)
-    expect(hint).not.toContain(SERVICE_GUIDE.description)
-    expect(hint).not.toContain('src/service.ts')
-    expect(await snapshot(repo)).toEqual(before)
-    await fs.mkdir(path.join(nested, '.git'))
-    expect(await startCodex(nested)).toContain('No Plugydown Context')
-    await fs.mkdir(path.join(nested, 'context'))
-    const incomplete = await startCodex(nested)
-    expect(incomplete).toContain('repository.inspect')
-    expect(incomplete).not.toContain(SERVICE_DOMAIN.description)
-    await fs.writeFile(path.join(nested, 'context/meta.json'), '{}')
-    expect(await startCodex(nested)).toContain('Legacy Context')
+    expect(await startMarketplace('codex', nested)).toContain('No Plugydown Context')
   })
 
   it('bounds Codex startup by UTF-8 bytes and marks a partial domain index', async () => {
@@ -166,7 +226,7 @@ function withoutCursorRoles() {
       return { ...SERVICE_DOMAIN, relativePath: `${id}/domain.md`, id, domain: id, description: '知识领域'.repeat(4) }
     })
     await writeContext(repo, domains)
-    const hint = await startCodex(repo)
+    const hint = await startMarketplace('codex', repo)
     expect(Buffer.byteLength(hint)).toBeLessThanOrEqual(4096)
     expect(hint).toContain('domain-000')
     expect(hint).toContain('domain-099')
@@ -175,103 +235,50 @@ function withoutCursorRoles() {
     expect(hint).toContain('frontier.query')
   })
 
-  it.each(['legacy', 'current', 'incomplete'])('delivers SessionStart discovery for %s Context through actual Antigravity, OpenCode and Pi hooks', async (layout) => {
-    // 专门验证会话启动 Hook 的隔离业务仓库。
-    const startupBusiness = path.join(root, `startup-${layout}`)
-    await fs.mkdir(path.join(startupBusiness, 'context'), { recursive: true })
+  it.each(['current', 'absent', 'legacy', 'incomplete'])('routes %s Context consistently across six host entry points', async (layout) => {
+    // 每次从工作树子目录启动，避免将已安装插件误当成业务仓库。
+    const repo = path.join(root, `startup-${layout}`)
+    const nested = path.join(repo, 'packages/views')
+    await fs.mkdir(nested, { recursive: true })
+    await fs.writeFile(path.join(repo, '.git'), 'gitdir: ../worktrees/example')
+    if (layout === 'current')
+      await writeContext(repo, [SERVICE_DOMAIN, SERVICE_GUIDE])
+    if (layout === 'legacy' || layout === 'incomplete')
+      await fs.mkdir(path.join(repo, 'context'))
     if (layout === 'legacy')
-      await fs.writeFile(path.join(startupBusiness, 'context/meta.json'), '{}')
+      await fs.writeFile(path.join(repo, 'context/meta.json'), '{}')
+    const before = await snapshot(repo)
+    const expected = await startMarketplace('codex', nested)
+    const actual = await Promise.all([
+      startMarketplace('claude-code', nested),
+      startCursor([nested]),
+      startAntigravity(nested),
+      startOpenCode(nested),
+      startPi(nested),
+    ])
+    for (const hint of actual)
+      expect(hint).toBe(expected)
     if (layout === 'current') {
-      await fs.mkdir(path.join(startupBusiness, 'context/.meta'))
-      await fs.writeFile(path.join(startupBusiness, 'context/.meta/manifest.json'), '{"format":1}')
+      expect(expected).toContain('../..')
+      expect(expected).toContain(SERVICE_DOMAIN.description)
+      expect(expected).not.toContain(SERVICE_GUIDE.description)
+      expect(expected).not.toContain('src/service.ts')
     }
-    // 宿主会话应收到的固定知识发现提示。
-    const hint = 'Plugydown Context may be available. Load the Context Operating Skill and call repository.inspect before using formal knowledge.'
-    // 缺失 Context 时宿主会话应收到的固定跳过提示。
-    const skipHint = 'No Plugydown Context found in the current folder; skipped.'
-    // 从构建产物加载的真实 OpenCode Hook 模块。
-    const openCodeModule = await import(pathToFileURL(path.join(root, 'dist/opencode/workspace/.opencode/plugins/aaplugin-hooks.mjs')).href)
-    // 模拟宿主在当前业务仓库注册的 Hook 回调。
-    const callbacks = await openCodeModule.default({ directory: startupBusiness })
-    // 模拟宿主收集的系统提示数组。
-    const output = { system: [] as string[] }
-    await callbacks['experimental.chat.system.transform']({ sessionID: 'context-session' }, output)
-    await callbacks['experimental.chat.system.transform']({ sessionID: 'context-session' }, output)
-    expect(output.system).toEqual([hint])
-    await callbacks.event({ event: { type: 'server.instance.disposed' } })
-    // 未安装正式 Context 的仓库对应的 Hook 回调。
-    const absentCallbacks = await openCodeModule.default({ directory: business })
-    // 缺失 Context 时模拟宿主收集的系统提示。
-    const absentOutput = { system: [] as string[] }
-    await absentCallbacks['experimental.chat.system.transform']({ sessionID: 'empty-session' }, absentOutput)
-    expect(absentOutput.system).toEqual([skipHint])
-    await absentCallbacks.event({ event: { type: 'server.instance.disposed' } })
+    if (layout === 'absent')
+      expect(expected).toContain('No Plugydown Context')
+    if (layout === 'legacy')
+      expect(expected).toContain('Legacy Context')
+    if (layout === 'incomplete')
+      expect(expected).toContain('repository.inspect')
+    expect(await snapshot(repo)).toEqual(before)
+  }, 30_000)
 
-    // 从构建产物加载的真实 Pi Hook 模块。
-    const piModule = await import(pathToFileURL(path.join(root, 'dist/pi/package/extensions/aaplugin-hooks.mjs')).href)
-    // 模拟 Pi 事件总线注册的异步处理器。
-    const events = new Map<string, (event: unknown, context: unknown) => Promise<unknown>>()
-    // 模拟宿主实际收到的会话提示内容。
-    const messages: unknown[][] = []
-    piModule.default({
-      /** 登记模拟宿主接收的事件处理器，供测试主动触发。 */
-      on: (name: string, callback: (event: unknown, context: unknown) => Promise<unknown>) => events.set(name, callback),
-      /** 收集插件向模拟宿主发送的全部消息参数。 */
-      sendMessage: (...args: unknown[]) => messages.push(args),
-    })
-    /** 构造模拟的 Pi 会话上下文，记录系统提示追加结果。 */
-    const context = (cwd: string) => ({ cwd, sessionManager: {
-      /** 提供固定会话身份，使 Hook 测试不依赖真实宿主会话。 */
-      getSessionId: () => 'context-session',
-    } })
-    await events.get('session_start')!({}, context(startupBusiness))
-    expect(messages).toEqual([[{ customType: 'aaplugin-hook', content: hint, display: false }, { triggerTurn: false }]])
-    messages.length = 0
-    await events.get('session_start')!({}, context(business))
-    expect(messages).toEqual([[{ customType: 'aaplugin-hook', content: skipHint, display: false }, { triggerTurn: false }]])
-
-    /** 以真实 Antigravity camelCase SessionStart payload 验证独立子进程 Handler 输出。 */
-    const runAntigravityHook = (cwd: string): Promise<unknown> => new Promise((resolve, reject) => {
-      // 已构建的 Antigravity 插件交付根目录。
-      const pluginRoot = path.join(root, 'dist/antigravity/plugin')
-      // 复制当前环境变量并显式剔除旧版无效变量，确保仅依赖官方 PLUGIN_ROOT。
-      const hookEnv: NodeJS.ProcessEnv = { ...process.env, PLUGIN_ROOT: pluginRoot, PLUGIN_DATA: path.join(root, '.agy-data') }
-      delete hookEnv.ANTIGRAVITY_PLUGIN_ROOT
-      // 按 Antigravity 宿主契约以插件根为 cwd、相对路径调用独立 Hook 处理器。
-      const child = execFile(
-        process.execPath,
-        ['./hooks/session-start/handler.mjs', 'antigravity'],
-        {
-          cwd: pluginRoot,
-          env: hookEnv,
-          timeout: 10_000,
-          maxBuffer: 1024 * 1024,
-        },
-        (error, stdout, stderr) => {
-          if (error !== null) {
-            reject(error)
-            return
-          }
-          expect(stderr).toBe('')
-          resolve(JSON.parse(stdout))
-        },
-      )
-      child.stdin!.end(JSON.stringify({
-        conversationId: 'context-session',
-        workspacePaths: [cwd],
-        transcriptPath: '/tmp/transcript.jsonl',
-        artifactDirectoryPath: '/tmp/artifacts',
-        modelName: 'auto',
-        hookEventName: 'SessionStart',
-        cwd,
-      }))
-    })
-    expect(await runAntigravityHook(startupBusiness)).toEqual({
-      injectSteps: [{ systemMessage: { systemMessage: hint } }],
-    })
-    expect(await runAntigravityHook(business)).toEqual({
-      injectSteps: [{ systemMessage: { systemMessage: skipHint } }],
-    })
+  it('asks for a workspace when Cursor supplies multiple roots without a cwd', async () => {
+    const repo = path.join(root, 'cursor-first')
+    await writeContext(repo, [SERVICE_DOMAIN, SERVICE_GUIDE])
+    const hint = await startCursor([repo, business])
+    expect(hint).toContain('select a workspace')
+    expect(hint).not.toContain(SERVICE_DOMAIN.description)
   })
 
   it('rejects a canonical Agent collision before publishing', async () => {

@@ -3,10 +3,11 @@
 This is the only shared invocation reference for the private Plugydown Context Runtime. Use it from the business
 repository where the plugin is installed; never assume access to the Plugydown source repository.
 
-In Codex, resolve the root reported by SessionStart relative to the directory where the session started. Keep
+Resolve the root reported by SessionStart relative to the directory where the session started. Keep
 that root as the working directory of later Runtime processes even when the shell moves into a subdirectory.
 If the hint is missing, use the nearest Git checkout (including a worktree with a `.git` file) or the original
-working directory outside Git. Re-evaluate the root when switching repositories.
+working directory outside Git. For multiple workspaces, identify the target checkout before querying it.
+Re-evaluate the root when switching repositories.
 
 ## Locate and call
 

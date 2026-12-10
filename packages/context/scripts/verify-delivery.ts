@@ -221,6 +221,7 @@ export async function verifyDelivery(packageRoot: string, platform: keyof typeof
     assert.deepEqual(hooksConfig['aaplugin-hooks'].SessionStart, [{
       type: 'command',
       command: 'node ./hooks/session-start/handler.mjs antigravity',
+      timeout: 3,
     }])
     // 所有转换后的命令 Skill 均带插件前缀并禁止模型隐式误触发。
     for (const command of ['compact', 'init', 'migrate', 'prune', 'update']) {
@@ -243,7 +244,14 @@ export async function verifyDelivery(packageRoot: string, platform: keyof typeof
     const manifest = JSON.parse(await fs.readFile(path.join(unit, '.cursor-plugin/plugin.json'), 'utf8'))
     assert.equal(manifest.agents, './agents/*.md')
   }
+  if (platform === 'opencode') {
+    assert(files['.opencode/plugins/aaplugin-hooks.js'])
+    assert(files['.opencode/commands/context-init.md'])
+    assert(!files['.opencode/commands/init.md'])
+  }
   if (platform === 'pi') {
+    assert(files['prompts/context-compact.md'])
+    assert(!files['prompts/compact.md'])
     // 已解析的事务阶段、冻结输入和恢复事实。
     const manifest = JSON.parse(await fs.readFile(path.join(unit, 'package.json'), 'utf8'))
     assert.deepEqual(manifest.pi, { skills: ['./skills'], prompts: ['./prompts'], extensions: ['./extensions/aaplugin-hooks.mjs'] })
