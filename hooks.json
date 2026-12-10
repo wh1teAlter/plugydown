@@ -3,6 +3,7 @@
     "SessionStart": [
       {
         "command": "node ./hooks/session-start/handler.mjs antigravity",
+        "timeout": 3,
         "type": "command"
       }
     ]
