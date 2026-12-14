@@ -277,6 +277,80 @@
           "pattern": "^[a-f0-9]{64}$"
         }
       }
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "strings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "addresses": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024,
+        "pattern": "^[^\\s\\u0000-\\u001f\\u007f]+$"
+      },
+      "minItems": 1,
+      "maxItems": 10000,
+      "uniqueItems": true
+    },
+    "sectionQuery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "documentId"
+      ],
+      "properties": {
+        "documentId": {
+          "$ref": "#/$defs/documentId"
+        },
+        "snapshotFingerprint": {
+          "$ref": "#/$defs/sha256"
+        },
+        "sectionIds": {
+          "$ref": "#/$defs/addresses"
+        },
+        "anchors": {
+          "$ref": "#/$defs/addresses"
+        },
+        "mode": {
+          "enum": [
+            "direct",
+            "subtree"
+          ]
+        }
+      },
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "anchors": {}
+          },
+          "required": [
+            "anchors"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sectionIds": {}
+          },
+          "required": [
+            "sectionIds"
+          ]
+        }
+      ],
+      "dependentRequired": {
+        "sectionIds": [
+          "snapshotFingerprint"
+        ]
+      }
     }
   },
   "oneOf": [
@@ -313,6 +387,9 @@
                 },
                 "migration": {
                   "const": true
+                },
+                "capabilities": {
+                  "const": true
                 }
               },
               "not": {
@@ -324,6 +401,12 @@
                 "properties": {
                   "selectedDocumentIds": {},
                   "migration": {}
+                }
+              },
+              "dependentSchemas": {
+                "capabilities": {
+                  "type": "object",
+                  "maxProperties": 1
                 }
               }
             },
@@ -1402,6 +1485,353 @@
               "const": 1
             }
           }
+        },
+        {
+          "type": "object",
+          "required": [
+            "protocol",
+            "capability",
+            "input",
+            "format"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "protocol": {
+              "const": "plugydown.context.runtime"
+            },
+            "capability": {
+              "const": "document.outline"
+            },
+            "input": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "documentId"
+              ],
+              "properties": {
+                "documentId": {
+                  "$ref": "#/$defs/documentId"
+                },
+                "snapshotFingerprint": {
+                  "$ref": "#/$defs/sha256"
+                }
+              }
+            },
+            "budget": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1048576
+                },
+                "estimatedTokens": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 128000
+                }
+              }
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "format": {
+              "const": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "protocol",
+            "capability",
+            "input",
+            "format"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "protocol": {
+              "const": "plugydown.context.runtime"
+            },
+            "capability": {
+              "const": "section.read"
+            },
+            "input": {
+              "$ref": "#/$defs/sectionQuery"
+            },
+            "budget": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1048576
+                },
+                "estimatedTokens": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 128000
+                }
+              }
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "format": {
+              "const": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "protocol",
+            "capability",
+            "input",
+            "format"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "protocol": {
+              "const": "plugydown.context.runtime"
+            },
+            "capability": {
+              "const": "section.references"
+            },
+            "input": {
+              "$ref": "#/$defs/sectionQuery"
+            },
+            "budget": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1048576
+                },
+                "estimatedTokens": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 128000
+                }
+              }
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "format": {
+              "const": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "protocol",
+            "capability",
+            "input",
+            "format"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "protocol": {
+              "const": "plugydown.context.runtime"
+            },
+            "capability": {
+              "const": "upgrade.preview"
+            },
+            "input": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "scope"
+              ],
+              "properties": {
+                "scope": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "const": "repository"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "ids"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "const": "domains"
+                        },
+                        "ids": {
+                          "type": "array",
+                          "maxItems": 10000,
+                          "uniqueItems": true,
+                          "items": {
+                            "$ref": "#/$defs/domainId"
+                          },
+                          "minItems": 1
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "ids"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "const": "documents"
+                        },
+                        "ids": {
+                          "type": "array",
+                          "maxItems": 10000,
+                          "uniqueItems": true,
+                          "items": {
+                            "$ref": "#/$defs/documentId"
+                          },
+                          "minItems": 1
+                        }
+                      }
+                    }
+                  ]
+                },
+                "externalPaths": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/sourcePattern"
+                  },
+                  "uniqueItems": true,
+                  "maxItems": 128
+                },
+                "snapshotFingerprint": {
+                  "$ref": "#/$defs/sha256"
+                },
+                "runId": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+                },
+                "decisions": {
+                  "type": "array",
+                  "maxItems": 10000,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "documentId",
+                      "from",
+                      "action",
+                      "to",
+                      "reason"
+                    ],
+                    "properties": {
+                      "documentId": {
+                        "$ref": "#/$defs/documentId"
+                      },
+                      "from": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1024
+                      },
+                      "action": {
+                        "enum": [
+                          "keep",
+                          "move",
+                          "merge",
+                          "reference",
+                          "defer"
+                        ]
+                      },
+                      "to": {
+                        "$ref": "#/$defs/addresses"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      }
+                    }
+                  }
+                }
+              },
+              "dependentRequired": {
+                "decisions": [
+                  "runId"
+                ],
+                "runId": [
+                  "snapshotFingerprint"
+                ]
+              }
+            },
+            "budget": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1048576
+                },
+                "estimatedTokens": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 128000
+                }
+              }
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "format": {
+              "const": 1
+            }
+          }
         }
       ]
     },
@@ -1432,7 +1862,11 @@
                 "feedback.match",
                 "transaction",
                 "unknown",
-                "confirmation.retention"
+                "confirmation.retention",
+                "document.outline",
+                "section.read",
+                "section.references",
+                "upgrade.preview"
               ]
             },
             "status": {
@@ -1706,6 +2140,22 @@
                           }
                         }
                       }
+                    }
+                  }
+                },
+                "capabilities": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "sections",
+                    "upgradePreview"
+                  ],
+                  "properties": {
+                    "sections": {
+                      "const": 1
+                    },
+                    "upgradePreview": {
+                      "const": 1
                     }
                   }
                 }
@@ -3912,6 +4362,995 @@
                   }
                 }
               }
+            },
+            "format": {
+              "const": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "protocol",
+            "capability",
+            "status",
+            "data",
+            "format"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "protocol": {
+              "const": "plugydown.context.runtime"
+            },
+            "capability": {
+              "const": "document.outline"
+            },
+            "status": {
+              "enum": [
+                "success",
+                "incomplete"
+              ]
+            },
+            "data": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "contextFingerprint",
+                "snapshotFingerprint",
+                "offset",
+                "total",
+                "items",
+                "documentId",
+                "bodyBytes",
+                "requires",
+                "related"
+              ],
+              "properties": {
+                "contextFingerprint": {
+                  "$ref": "#/$defs/sha256"
+                },
+                "snapshotFingerprint": {
+                  "$ref": "#/$defs/sha256"
+                },
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "total": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "sectionId",
+                      "title",
+                      "level",
+                      "anchors",
+                      "startByte",
+                      "headingByte",
+                      "directEndByte",
+                      "endByte",
+                      "estimatedTokens"
+                    ],
+                    "properties": {
+                      "sectionId": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "level": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 6
+                      },
+                      "anchors": {
+                        "$ref": "#/$defs/strings"
+                      },
+                      "startByte": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "headingByte": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "directEndByte": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "endByte": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "estimatedTokens": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "parentId": {
+                        "type": "string"
+                      },
+                      "ambiguousAnchors": {
+                        "$ref": "#/$defs/strings"
+                      },
+                      "blockAnchors": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "name",
+                            "startByte",
+                            "target"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "startByte": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "target": {
+                              "enum": [
+                                "block",
+                                "list"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "nextAction": {
+                  "const": "continue"
+                },
+                "documentId": {
+                  "$ref": "#/$defs/documentId"
+                },
+                "bodyBytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "requires": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/documentId"
+                  }
+                },
+                "related": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/documentId"
+                  }
+                }
+              }
+            },
+            "diagnostics": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "code",
+                  "severity",
+                  "message"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
+                  },
+                  "severity": {
+                    "enum": [
+                      "error",
+                      "warning",
+                      "info"
+                    ]
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "format": {
+              "const": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "protocol",
+            "capability",
+            "status",
+            "data",
+            "format"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "protocol": {
+              "const": "plugydown.context.runtime"
+            },
+            "capability": {
+              "const": "section.read"
+            },
+            "status": {
+              "enum": [
+                "success",
+                "incomplete"
+              ]
+            },
+            "data": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "contextFingerprint",
+                "snapshotFingerprint",
+                "offset",
+                "total",
+                "items",
+                "documentId",
+                "bodyBytes",
+                "requires",
+                "related"
+              ],
+              "properties": {
+                "contextFingerprint": {
+                  "$ref": "#/$defs/sha256"
+                },
+                "snapshotFingerprint": {
+                  "$ref": "#/$defs/sha256"
+                },
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "total": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "sectionId",
+                      "titlePath",
+                      "matchedBy",
+                      "startByte",
+                      "endByte",
+                      "text",
+                      "includesChildren",
+                      "omittedChildren",
+                      "fragmentLinks"
+                    ],
+                    "properties": {
+                      "sectionId": {
+                        "type": "string"
+                      },
+                      "titlePath": {
+                        "$ref": "#/$defs/strings"
+                      },
+                      "matchedBy": {
+                        "enum": [
+                          "anchor",
+                          "alias",
+                          "sectionId"
+                        ]
+                      },
+                      "startByte": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "endByte": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "includesChildren": {
+                        "type": "boolean"
+                      },
+                      "omittedChildren": {
+                        "$ref": "#/$defs/strings"
+                      },
+                      "fragmentLinks": {
+                        "$ref": "#/$defs/strings"
+                      }
+                    }
+                  }
+                },
+                "nextAction": {
+                  "const": "continue"
+                },
+                "documentId": {
+                  "$ref": "#/$defs/documentId"
+                },
+                "bodyBytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "requires": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/documentId"
+                  }
+                },
+                "related": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/documentId"
+                  }
+                }
+              }
+            },
+            "diagnostics": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "code",
+                  "severity",
+                  "message"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
+                  },
+                  "severity": {
+                    "enum": [
+                      "error",
+                      "warning",
+                      "info"
+                    ]
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "format": {
+              "const": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "protocol",
+            "capability",
+            "status",
+            "data",
+            "format"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "protocol": {
+              "const": "plugydown.context.runtime"
+            },
+            "capability": {
+              "const": "section.references"
+            },
+            "status": {
+              "enum": [
+                "success",
+                "incomplete"
+              ]
+            },
+            "data": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "contextFingerprint",
+                "snapshotFingerprint",
+                "offset",
+                "total",
+                "items",
+                "documentId",
+                "bodyBytes",
+                "requires",
+                "related"
+              ],
+              "properties": {
+                "contextFingerprint": {
+                  "$ref": "#/$defs/sha256"
+                },
+                "snapshotFingerprint": {
+                  "$ref": "#/$defs/sha256"
+                },
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "total": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "sectionId",
+                      "kind",
+                      "href",
+                      "startByte"
+                    ],
+                    "properties": {
+                      "sectionId": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "enum": [
+                          "fragment",
+                          "document-fragment",
+                          "document",
+                          "file",
+                          "unresolved",
+                          "external"
+                        ]
+                      },
+                      "href": {
+                        "type": "string"
+                      },
+                      "startByte": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "targetDocumentId": {
+                        "$ref": "#/$defs/documentId"
+                      },
+                      "fragment": {
+                        "type": "string"
+                      },
+                      "targetType": {
+                        "enum": [
+                          "title",
+                          "anchor",
+                          "block"
+                        ]
+                      },
+                      "targetSectionId": {
+                        "type": "string"
+                      },
+                      "path": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "nextAction": {
+                  "const": "continue"
+                },
+                "documentId": {
+                  "$ref": "#/$defs/documentId"
+                },
+                "bodyBytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "requires": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/documentId"
+                  }
+                },
+                "related": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/documentId"
+                  }
+                }
+              }
+            },
+            "diagnostics": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "code",
+                  "severity",
+                  "message"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
+                  },
+                  "severity": {
+                    "enum": [
+                      "error",
+                      "warning",
+                      "info"
+                    ]
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "format": {
+              "const": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "protocol",
+            "capability",
+            "status",
+            "data",
+            "format"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "protocol": {
+              "const": "plugydown.context.runtime"
+            },
+            "capability": {
+              "const": "upgrade.preview"
+            },
+            "status": {
+              "enum": [
+                "success",
+                "incomplete"
+              ]
+            },
+            "data": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "contextFingerprint",
+                "snapshotFingerprint",
+                "offset",
+                "total",
+                "items",
+                "summary"
+              ],
+              "properties": {
+                "contextFingerprint": {
+                  "$ref": "#/$defs/sha256"
+                },
+                "snapshotFingerprint": {
+                  "$ref": "#/$defs/sha256"
+                },
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "total": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "path",
+                          "fingerprint"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "external"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "fingerprint": {
+                            "$ref": "#/$defs/sha256"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "documentId",
+                          "path",
+                          "modified",
+                          "confirmationState",
+                          "sourcePaths",
+                          "requires",
+                          "related",
+                          "beforeBytes",
+                          "afterBytes",
+                          "estimatedTokens",
+                          "beforeHash",
+                          "afterHash",
+                          "problems",
+                          "advice"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "document"
+                          },
+                          "documentId": {
+                            "$ref": "#/$defs/documentId"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "modified": {
+                            "type": "boolean"
+                          },
+                          "confirmationState": {
+                            "enum": [
+                              "matched",
+                              "unmatched",
+                              "unavailable",
+                              "unchecked"
+                            ]
+                          },
+                          "sourcePaths": {
+                            "$ref": "#/$defs/strings"
+                          },
+                          "requires": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/documentId"
+                            }
+                          },
+                          "related": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/documentId"
+                            }
+                          },
+                          "beforeBytes": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "afterBytes": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "estimatedTokens": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "beforeHash": {
+                            "$ref": "#/$defs/sha256"
+                          },
+                          "afterHash": {
+                            "$ref": "#/$defs/sha256"
+                          },
+                          "problems": {
+                            "$ref": "#/$defs/strings"
+                          },
+                          "advice": {
+                            "$ref": "#/$defs/strings"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "documentId",
+                          "from",
+                          "title",
+                          "anchors",
+                          "bytes",
+                          "action",
+                          "to",
+                          "reason",
+                          "targets",
+                          "problems"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "mapping"
+                          },
+                          "documentId": {
+                            "$ref": "#/$defs/documentId"
+                          },
+                          "from": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "anchors": {
+                            "$ref": "#/$defs/strings"
+                          },
+                          "bytes": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "action": {
+                            "enum": [
+                              "keep",
+                              "move",
+                              "merge",
+                              "reference",
+                              "defer",
+                              "review"
+                            ]
+                          },
+                          "to": {
+                            "$ref": "#/$defs/strings"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "targets": {
+                            "$ref": "#/$defs/strings"
+                          },
+                          "problems": {
+                            "$ref": "#/$defs/strings"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "documentId",
+                          "path",
+                          "relation",
+                          "targetDocumentId"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "caller"
+                          },
+                          "documentId": {
+                            "$ref": "#/$defs/documentId"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "relation": {
+                            "enum": [
+                              "requires",
+                              "related"
+                            ]
+                          },
+                          "targetDocumentId": {
+                            "$ref": "#/$defs/documentId"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "direction",
+                          "kind",
+                          "href",
+                          "startByte",
+                          "path"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "link"
+                          },
+                          "direction": {
+                            "enum": [
+                              "incoming",
+                              "outgoing"
+                            ]
+                          },
+                          "kind": {
+                            "enum": [
+                              "fragment",
+                              "document-fragment",
+                              "document",
+                              "file",
+                              "unresolved",
+                              "external"
+                            ]
+                          },
+                          "href": {
+                            "type": "string"
+                          },
+                          "startByte": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "targetDocumentId": {
+                            "$ref": "#/$defs/documentId"
+                          },
+                          "fragment": {
+                            "type": "string"
+                          },
+                          "targetType": {
+                            "enum": [
+                              "title",
+                              "anchor",
+                              "block"
+                            ]
+                          },
+                          "targetSectionId": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "targetPath": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "documentId",
+                          "sectionId",
+                          "title",
+                          "anchors",
+                          "startByte",
+                          "directEndByte"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "destination"
+                          },
+                          "documentId": {
+                            "$ref": "#/$defs/documentId"
+                          },
+                          "sectionId": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "anchors": {
+                            "$ref": "#/$defs/strings"
+                          },
+                          "startByte": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "directEndByte": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "nextAction": {
+                  "const": "continue"
+                },
+                "candidateFingerprint": {
+                  "$ref": "#/$defs/sha256"
+                },
+                "summary": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "documents",
+                    "changed",
+                    "errors",
+                    "suggestions"
+                  ],
+                  "properties": {
+                    "documents": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "changed": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "errors": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "suggestions": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            },
+            "diagnostics": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "code",
+                  "severity",
+                  "message"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
+                  },
+                  "severity": {
+                    "enum": [
+                      "error",
+                      "warning",
+                      "info"
+                    ]
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
             },
             "format": {
               "const": 1
