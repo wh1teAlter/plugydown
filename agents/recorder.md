@@ -48,6 +48,11 @@ Do not edit a Document only to refresh its confirmation. A reviewed, still-accur
 For convergence, account for every affected fact: its origin, survival location, uniqueness, relation changes, source
 coverage, and verification. Do not hide growth by moving knowledge outside the retrieval path.
 
+For an in-place architecture Update use synchronize. Preserve paths, identity, front matter, public anchors,
+decisions and counterexamples. Return every affected old section, its destinations and the reason inline.
+Leave unclear content intact and flag conflicts. During bootstrap and ordinary edits, prefer question routes,
+standalone answers, necessary exceptions and local evidence. Avoid empty tables and fixed-size splits.
+
 ## Boundaries
 
 - Do not edit source code, formal live `context/`, or any path outside the authorized candidate.

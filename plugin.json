@@ -18,7 +18,7 @@
   "suggestedPrompts": [
     "Use Plugydown Context to understand this repository before making changes.",
     "Initialize Plugydown Context for this repository.",
-    "Update Plugydown Context after this engineering task."
+    "Preview an upgrade to the recommended Context architecture without writing."
   ],
-  "version": "0.9.3"
+  "version": "0.10.0"
 }
