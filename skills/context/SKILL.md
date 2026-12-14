@@ -1,5 +1,5 @@
 ---
-description: Use persistent repository knowledge to investigate behavior, design changes, and edit code in repositories with Plugydown Context.
+description: Use Plugydown Context to investigate repository behavior, read Markdown sections, or preview and apply an existing knowledge upgrade with Update.
 name: context
 ---
 # Plugydown Context Operating Skill
@@ -32,8 +32,27 @@ L0 repository.inspect
 → L1 frontier.query depth 1 for candidate Domain metadata
 → read the selected Domain's domain.md
 → L2 frontier.query depth 2 for selected Document metadata and necessary requires closure
-→ L3 frontier.query depth 3 for explicitly selected bodies
+→ L3 document.outline → section.read → section.references for selected parts, or frontier.query depth 3 for full bodies
 ```
+
+After the ordinary inspection, negotiate once as specified in the Runtime reference. Keep the L1 and L2 steps.
+Read the relevant Domain route, satisfy requires first, then discover headings or use a known explicit anchor.
+Bind subsequent calls to the returned snapshot. Follow relevant exceptions, omitted children and evidence before
+answering. Report gaps. A partial read cannot establish full coverage, review, or confirmation. On older installations
+keep the existing frontier flow.
+
+## Recommended architecture and upgrades
+
+Route real questions from Domain to one authoritative Document. Use standalone sections, stable anchors for shared
+destinations, local decision tables only for real branches, and nearby evidence and exceptions. Preserve repository
+language and conventions. Short answers can stay short. Link executable checks and negative tests.
+
+On requests to preview, reorganize or upgrade existing Context (including “预览按 Context 推荐架构升级” and
+“按刚才的计划升级我选定的域”), load `references/upgrade.md` on demand and follow Update. Default to a read-only
+plan. Installation, discovery and preview never authorize editing. Use the same guide during Init and structural
+maintenance. Keep the mapping in review material only.
+
+## Reading limits
 
 Do not load a complete Domain for reassurance. Follow `requires` only for prerequisites; `related` is optional context.
 Runtime never returns source bodies, so read the minimum repository-relative source locations only when the task needs
@@ -92,8 +111,8 @@ Semantic writes require explicit Init, Update, Prune, or Migrate authorization. 
 ```text
 resolve authorization and scope
 → collect Git evidence and deterministic signals
-→ Update only: review impacted Documents; keep the IDs found still accurate
-→ transaction.begin (Update passes those IDs as confirmedDocumentIds)
+→ Update only: review impacted Documents and identify those still accurate
+→ transaction.begin (ordinary Update may pass those IDs as confirmedDocumentIds, in-place upgrades omit them)
 → one Recorder edits the complete candidate (Migrate: Runtime converts historical evidence; no role edits)
 → transaction.validate
 → semantic review of the validated candidate
