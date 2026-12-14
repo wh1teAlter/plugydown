@@ -16,9 +16,9 @@
   "name": "context",
   "repository": "https://github.com/wh1teAlter/plugydown",
   "suggestedPrompts": [
-    "Use Plugydown Context to understand this repository before making changes.",
-    "Initialize Plugydown Context for this repository.",
-    "Preview an upgrade to the recommended Context architecture without writing."
+    "Use Plugydown Context to find the rules, exceptions and evidence for my task. Report gaps without editing.",
+    "Initialize Plugydown Context from verified sources and tests. Preserve existing rules and show a task route.",
+    "Preview a Context architecture upgrade. Map affected sections, callers and conflicts without writing."
   ],
-  "version": "0.10.0"
+  "version": "0.11.0"
 }
