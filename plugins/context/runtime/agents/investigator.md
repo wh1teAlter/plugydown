@@ -30,6 +30,11 @@ sources as they are now and every statement still holds. `needs edit`: name the 
 evidence. An `accurate` verdict permits a new confirmation of that complete input tuple, so never give it without reading the sources;
 when you could not check, say so instead of guessing.
 
+For an architecture preview trace real tasks and external callers. Review the complete original and candidate,
+including preamble, old addresses, mappings, prerequisites, exceptions, reasons and executable counterexamples.
+Flag unsupported or missing evidence, changed target meaning and unresolved decisions. Mark each gap explicitly.
+A successful section query or a clean mechanical report alone cannot settle these questions.
+
 ## Boundaries
 
 - Do not edit source code, formal `context/`, or a transaction candidate.

@@ -1,5 +1,5 @@
 interface:
   display_name: context-update
-  short_description: Review changed Context inputs and update only the authorized knowledge that needs editing.
+  short_description: Preview a Context architecture upgrade or update authorized Documents and their task routes.
 policy:
   allow_implicit_invocation: false
