@@ -1,24 +1,41 @@
 ---
-description: Establish Plugydown Context for a repository that has no formal Context.
+description: Initialize Plugydown Context from verified repository evidence in an absent repository.
 name: context-init
 ---
 # Initialize Plugydown Context
 
-Load the Context Operating Skill first and follow its Runtime, status, Role Brief, approval, and reporting rules.
+## Goal
 
-1. Call `repository.inspect`. Resume a recoverable run; proceed only when formal Context is absent. Stop on ready or
-   invalid Context rather than overwriting it.
-2. Load `references/upgrade.md` relative to the Context Skill for the shared writing defaults and minimal example.
-   Inventory user-selected Markdown and retain external host instructions in place. Link real tasks, exceptions and
-   evidence. Adopt local naming, language and tooling. Do not create a separate section index.
-   Treat this command as authorized only for the scope the user requested. Init is always Deep.
-3. Collect repository inventory and Git evidence, then ask complementary Investigators about capability boundaries,
-   runtime/data flow, integrations, build/test/release, and cross-cutting contracts. Reconcile gaps and conflicts.
-4. Call `transaction.begin` for `init/deep`. Give one Recorder a `bootstrap` Role Brief whose only allowed writes are
-   the returned complete candidate.
-5. Call `transaction.validate`. An Investigator reviews the validated candidate for factual accuracy, Domain
-   boundaries, repository-wide coverage, and unresolved assumptions.
-6. If the candidate and full source fingerprints are unchanged after review, provide Main Assistant approval and call
-   `transaction.commit`. Otherwise re-edit, validate, and review.
-7. Report status, scope, created Domains/Documents, evidence gaps, fingerprints, validation, review, commit, and any
-   recovery outcome. Insufficient repository-wide evidence is `incomplete`, not a partial initialization.
+Build the smallest complete set of Domains and Documents that answers real repository questions.
+
+## Preconditions
+
+Load the Context Operating Skill and follow its **Init** route. Require repository-wide Init authorization,
+absent Context and Deep review. Treat user-selected Markdown as input and preserve host rules in place.
+
+## Decision Table
+
+| Finding | Action |
+|---|---|
+| Request for a proposal or limited inventory only | Give a read-only design and gaps. Stop before staging |
+| Ready, legacy, invalid or active run | Follow the Skill's state rules. Never overwrite an existing tree |
+| Incomplete evidence or conflicting ownership | Identify the missing facts and stop. Do not publish a partial Init |
+| Adequate repository coverage | Apply the Writing guide and shared Transaction procedure |
+
+## Procedure
+
+1. Inventory the implementation, tests, type and lint constraints and delivery inputs. Give Investigators
+   complementary questions about boundaries, data flow, integration and cross-cutting contracts.
+2. Resolve gaps. Begin init in deep mode with repository scope. Give one Recorder a bootstrap Brief limited
+   to the complete returned candidate. Include task routes, useful exceptions, real sources and negative tests.
+3. Validate, obtain Investigator review of the complete candidate and repository-wide coverage, and follow
+   the shared approval and commit rules. Let Runtime create the convergence baseline.
+
+## Output
+
+Report created Domains and Documents, a representative task route, checked evidence and outstanding assumptions.
+
+## Completion criteria
+
+Verify ready inspection, valid graph, confirmations and usable routes after commit. Mark insufficient coverage
+incomplete. A plan or dry run cannot establish initialization.

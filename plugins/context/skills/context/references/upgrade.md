@@ -1,131 +1,55 @@
-# 用同一套文档组织方式初始化、重组与维护
+# Preview an in-place architecture upgrade
 
-仅在 Init、结构维护或用户要求升级时加载。遵循 Context Skill 的七项 Brief、角色索引和 Runtime 参考。
-始终沿用消费仓库的语言、目录约定、域边界、ID、标题和工具链。下文的名字都是示例。
+## Trigger and authority
 
-## 可以直接发给助手的请求
+Use the Update workflow for existing format 1 Context. A preview is read-only. No transaction, Git evidence
+leaf, persistent confirmation or external edit is authorized. Stop at the plan unless application was explicitly
+requested. Follow the main Skill's state rules before reading. Legacy conversion and content upgrades require
+separate decisions. After conversion inspect again and start a new plan.
 
-> 预览按 Context 推荐架构升级本仓库的现有文档。列出可安全调整的内容、需要判断的冲突、影响范围和预期效果，先不写入。
+## Inputs
 
-> 按刚才的计划升级我选定的域。保留原有文档身份、链接、决定和例外。完成校验并报告实际改动与剩余问题。
-
-也可指定单篇、全仓、要盘点的外部 Markdown 或仅要求取得授权范围的候选差异。未明确授权写入时止于预览。
-选定的域无法从会话或请求确定时，先列可选范围，等待用户决定。不要把安装、版本升级或只读检查解释为写授权。
-
-## Init 与日常写法
-
-先按 Runtime 参考执行 `repository.inspect`，处理活动事务或损坏状态。只有 absent 能走 Init。
-以用户指定的现有 Markdown 和仓库事实为线索，核对来源后在 Init 的完整候选中建立最小可用结构。
-例如某仓库确有 `tests/reject.py`，一个域就能回答主要问题，可以只有 `context/lib/domain.md`。
-
-```markdown
----
-schema: plugydown.context.document/v1
-id: lib
-domain: lib
-kind: domain
-description: Input acceptance
-code:
-  paths: [tests/reject.py]
----
-# Library
-Reject absent values. See [test](../../tests/reject.py).
-```
-
-多篇时从真实任务出发，域入口写“何时接纳结果？见 [接纳](manual/accept.md#gate)”。
-正文只维护一份。用独占行空锚点保留公开入口。短文无需空表，普通标题可以直接枚举。
-避免“见上文”“照常处理”或只有文件清单的入口。真正多分支时就地写出条件、决定、理由、例外和证据。
-
-```markdown
-<a id="gate"></a>
-## 何时接纳？
-
-先校验租约。仅接纳同代依赖，避免旧结果复用。另见[超时例外](#late)。
-
-| 条件 | 动作 | 后续状态与恢复 |
-|---|---|---|
-| 租约有效且代次相同 | 接纳 | 进入显示态 |
-| 已取消 | 拒绝 | 释放句柄，不更新显示 |
-
-[反例](../../../checks/contract/cases/guard-0.spec)覆盖超时。取消路径仍需核实。
-
-<a id="late"></a>
-## 超时例外
-
-超时拒绝迟到结果。回到[接纳条件](#gate)。
-```
-
-这是写法示例，不能据此推断项目存在租约、恢复状态或测试。确认代码可执行的约束与反例，引用权威位置。
-保留代码无法表达的跨模块约束和取舍。日常 Update 只改受影响的正文、路由和引用，核对原锚点与范围外入链。
-完整审阅受影响 Document 及来源，按已有 Light / Deep 判断办理。结构检查可选，旧仓库无须先补锚点。
-
-## 从请求到可审阅的计划
-
-1. 普通 inspect 优先。存在活动事务先按原版本 resume，锁损坏保留现场。invalid 显示确切诊断并停止写入。
-   legacy 先用 migration 预览，经单独授权并明确历史信任策略后按 Migrate 原字节转换。再次 inspect，
-   再独立预览内容。absent 提供 Init 方案。ready 的 format 1 直接走 Update。按 Runtime 参考单独协商功能。
-2. 只读调用 `upgrade.preview`，指定全仓、域或文档，可附用户点名的 `externalPaths`。取齐每页。
-   盘点所有 Context 入链和关系。外部入链仅覆盖明确指定文件，报告未扫描范围。外部规则、AGENTS、Skill、
-   架构文档按来源列归属和去重建议，保留客户端专属语义及原文件。禁止借此写外部文件或业务代码。
-3. 以 `document.outline` 找任务单元，按需查正文和引用。核对全部受影响原文、来源、强前置、反例和例外。
-   大范围拆成若干可审阅的批次。给 Investigator 的 Brief 明确只读、核查的问题和证据边界。
-   区分已实现、已批准目标、提案、未验事实。证据缺失或冲突列明影响和所需判断。
-4. 先给用户逐篇摘要，再给紧凑 JSON，保留原请求范围、外部清单、snapshotFingerprint、文档 ID/路径、
-   原文摘要、去向、原因、影响者、证据、风险、待办和预计成本。用真实返回值，不臆造哈希。
-   盘点中的 keep/identical 表示当前字节相同。角色另列拟改动及待审去向。识别无需更改的对照文档并跳过。
-   逐项覆盖有意义的前言、标题直属内容与块目标，允许一对多。映射仅属于此次审查，勿写入 Context 或另建索引。
-
-| 遇到的内容 | 处理和核对 |
-|---|---|
-| 入口仅列文档 | 增加问题链接，保留旧入口、跨域分工、强前置与例外 |
-| 多个独立判断混写 | 按问题分节，补公开地址，条件、反例和例外随判断迁移。禁止按字数硬切 |
-| 多分支或异步过程 | 逐一核对实际身份、取消、超时、迟到、重试、资源释放、状态变化和恢复 |
-| 复述实现 | 经确认后引用具体实现和反例，保留目的、选择、历史理由和跨模块限制 |
-| 规则尚未机械化 | 保留规则，另列工程待办，可靠检查落地且验证后再提精简 |
-| 决策或事实冲突 | 保留原文，列明各方证据和影响，待判断。不要因相似、过长或未打开而删除 |
-
-## 选定范围后
-
-1. 按选定范围重算预览，核对与前次原文、来源和影响的差异。范围变更会改变计划指纹。再次用同范围、
-   同外部清单及返回的 `snapshotFingerprint` 校验计划。过期时刷新、展示变化并重新取得所需决定。
-   有歧义的地址、缺失依据、未决关键冲突都不能当成已完成。跨篇合并、删除、移动路径或身份、改关系、
-   改来源、放弃旧地址及范围外联动另列授权，必要时按 Prune 或独立 Update 处理。
-2. 按 Update 检查确认、采集 Git 证据。跨域、大规模或不确定时用 Deep。原位重组的 begin 使用精确范围，
-   省略 confirmedDocumentIds，将外部清单及额外核查依据放入 evidencePaths。只有需要完整 diff
-   且用户授权时才开始 dryRun。在唯一官方候选中由一个 Recorder 以 synchronize 模式重组。
-3. 用同一预览输入加 runId 和 decisions 对照候选。每个变化的旧节必须有一行。目的地可用候选显式
-   #锚点或候选临时 ID，采用旧地址优先。先省略 decisions 比对，按 destination 行核实临时 ID 和字节范围，再带去向重查。
-   缺失映射、defer、无效地址、断链、来源缺失等均阻止批准。显式核实链接目标语义、普通标题的宿主
-   slug、证据和丢失内容，即使机械错误为零。提取原文和候选的完整 diff 后再 validate，dryRun 会清理。
-4. 正式执行重建并复验候选与证据。validate 后再次比对，要求返回的候选指纹与 validate 完全相同。
-   比较 dryRun 与正式候选的逐篇 afterHash、来源、映射和完整差异。新增实质差异先展示，超出授权则暂停。
-   Deep 必须由 Investigator 审查完整候选、每个新确认及真实来源，Light 由 Main 复核。Recorder 不自审。
-   Main 只为本次审阅过的 candidateFingerprint 和 sourceEvidenceFingerprint 批准并 commit。
-   预览结果不会强制拦截通用事务，主助手必须执行上述批准条件。校验到提交之间发生变化时重新审查。
-5. 复查 inspect、graph.validate、确认和全部链接，报告实际修改、跳过项、原链接、历史记录、
-   未核实项、指纹及恢复结局。无变化直接跳过，若已 begin 则验证 no_change。不要为重跑补确认。
-
-## 演练结果与失败处理
-
-交付单元中的 `node integrations/sections-demo.mjs` 在临时目录运行两个仓库，固定 Git 证据和角色模拟。
-中文样例原先路由仅列文档，接纳条件和主题说明混在一节。升级后入口保留旧链接并直达 gate，
-主题说明移入 panel-0，超时例外仍在 late。示例初次选域盘点为 2 篇、0 项机械错误、1 项路由建议。
-实际输出包含全部旧节映射。三条需解释的变动如下，其余按字节相同保留。
+Require negotiated upgradePreview version 1. Choose repository, domains or documents. Use optional externalPaths
+only for user-named repository-relative Markdown files, up to 128 exact paths. Never infer permission to rewrite
+AGENTS.md, host rules, Skills, architecture notes or business code.
 
 ```json
-[
-  {"documentId":"view","from":"h1-1","action":"keep","to":["h1-1"],"reason":"保留原入口，增加问题路由"},
-  {"documentId":"view.accept","from":"h2-2","action":"move","to":["#gate","#panel-0"],"reason":"保留接纳条件，移动主题参数"},
-  {"documentId":"view.accept","from":"h2-4","action":"merge","to":["#panel-0"],"reason":"合并同一显示参数的说明"}
-]
+{"protocol":"plugydown.context.runtime","format":1,"capability":"upgrade.preview","input":{"scope":{"kind":"domains","ids":["view"]},"externalPaths":["AGENTS.md"]}}
 ```
 
-英文短文只补反例链接，未添加公开锚点。另一个域保持字节不变。脚本仅证明机械路径和固定样例，
-不会调用模型或决定真实内容归属。只读检查在消费仓库 cwd 调用交付单元里的 `integrations/sections.mjs`，
-可追加明确的外部 Markdown 路径。CI 可采用其退出码，建议单列，不改变原确认门禁。
+## Procedure
 
-例如中断后 inspect 报 staged，先核对 runId、范围和候选。按 Runtime 参考 resume 同一运行，
-确认放弃安全暂存时显式选择 abandon。已进入切换则按恢复结局处置，不删锁、不覆盖并发修改。
-backup_restored 表示写入失败且可信原件已恢复。manual_recovery 或 no_trusted_copy 保留所有副本，
-等人工判断。成功提交后的撤销需用已保存的原文差异或版本历史，对照当前树反向编辑授权文档，
-保留并发变化和所有历史确认，走新的完整审查事务。
+1. Consume all pages. Keep the original scope, external inventory, snapshotFingerprint, paths, IDs and beforeHash.
+   Trace Domain routes, headings, explicit anchors, outgoing links, inbound callers, requires, related and sources.
+   Outside callers include Context and the named external files only. State what was not scanned.
+2. Use outlines and references to locate the relevant content. Review complete affected originals, source facts,
+   conditions, reasons, exceptions and negative tests. For unclear facts obtain a read-only Investigator review.
+   Treat byte-identical inventory rows and changed=0 as the baseline. Propose changes separately.
+3. Route tasks to standalone answers. Keep stable addresses and aliases, important trade-offs and executable
+   evidence. Preserve short answers. For a detailed rewrite consult [Writing](writing.md). Keep rules without
+   verified checks and suggest an engineering follow-up. Separate current behavior, targets and proposals.
+4. Trace every substantive old section including the preamble to one or more proposed destinations. Preserve
+   unresolved material and list conflicts. Skip unchanged work. Keep this mapping in the review only.
+
+## Decision Table
+
+| Finding | Action |
+|---|---|
+| Ambiguous address, missing evidence, unresolved critical conflict or summary.errors above zero | Identify the affected question and block approval |
+| Paths, IDs, front matter, public addresses, sources or relations would change | Preserve the original. Request separate authorization for that change |
+| Deletion, cross-document merge or out-of-scope edits | List separately with callers and evidence. Never enlarge the current grant |
+| Only readability suggestions | Review for usefulness. No mandatory migration |
+| New scope, stale snapshot or changed source | Recompute the relevant plan and show material changes. Never reuse approval |
+
+## Output
+
+Give a per-Document summary and compact JSON containing scope, externalPaths, snapshotFingerprint and the
+affected Documents. Include documentId, path, beforeHash, old-to-new mapping, reasons, callers, evidence,
+conflicts, unknowns, skipped work and estimated costs. Distinguish bytes from estimated tokens.
+For external files suggest ownership and deduplication while keeping host-specific semantics in place.
+
+## Completion criteria
+
+A preview ends with the plan and outstanding decisions. Make no claim that changes were written.
+For authorized application select **Upgrade apply** in the main Skill and follow the Update command.
+The [examples](examples.md) include a trace and interruption scenario.

@@ -1,5 +1,5 @@
 interface:
   display_name: context-update
-  short_description: Preview a Context architecture upgrade or update authorized Documents and their task routes.
+  short_description: Update authorized Context knowledge or preview and apply an in-place architecture upgrade.
 policy:
   allow_implicit_invocation: false

@@ -1,5 +1,5 @@
 interface:
   display_name: context-prune
-  short_description: Converge Plugydown Context without losing unique knowledge or source coverage.
+  short_description: Converge authorized Context knowledge while preserving unique facts and source coverage.
 policy:
   allow_implicit_invocation: false
