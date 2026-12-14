@@ -14,6 +14,10 @@ export const FORMAT = 1
 export const READ_CAPABILITIES = [
   'repository.inspect',
   'frontier.query',
+  'document.outline',
+  'section.read',
+  'section.references',
+  'upgrade.preview',
   'graph.validate',
   'confirmation.check',
   'confirmation.retention',
@@ -96,6 +100,8 @@ export interface RepositoryInspectInput {
   readonly selectedDocumentIds?: readonly string[]
   /** 是否请求分页迁移预览；不授予写入权限。 */
   readonly migration?: true
+  /** 只有主动协商才扩展默认响应。 */
+  readonly capabilities?: true
 }
 
 /** 渐进读取选择器，用稳定身份、路径或关系缩小候选范围。 */
@@ -217,6 +223,8 @@ export interface TransactionResumeInput {
 /** 各能力允许的输入联合，由能力与动作共同决定具体形状。 */
 export type CapabilityInput
   = | RepositoryInspectInput
+    | SectionInput
+    | PreviewInput
     | FrontierQueryInput
     | DeltaComputeInput
     | ConfirmationCheckInput
@@ -685,7 +693,12 @@ function emptyInput(value: unknown, capability: string): Record<string, never> {
 function parseInspectInput(value: unknown): RepositoryInspectInput {
   if (!isRecord(value))
     throw new RuntimeFault('REQUEST_INPUT_INVALID', 'repository.inspect input must be an object.')
-  assertExactKeys(value, ['selectedDocumentIds', 'migration'], [], 'repository.inspect input')
+  assertExactKeys(value, ['selectedDocumentIds', 'migration', 'capabilities'], [], 'repository.inspect input')
+  if (value.capabilities !== undefined) {
+    if (value.capabilities !== true || Object.keys(value).length !== 1)
+      throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use capabilities: true alone for negotiation.')
+    return { capabilities: true }
+  }
   if (value.migration !== undefined && value.migration !== true)
     throw new RuntimeFault('REQUEST_FIELD_INVALID', 'repository.inspect migration must be true when present.')
   if (value.migration && value.selectedDocumentIds !== undefined)
@@ -822,6 +835,122 @@ function parseRunId(value: unknown): string {
   return runId
 }
 
+/** 只读章节查询；临时定位符必须来自同一快照。 */
+export interface SectionInput {
+  readonly documentId: string
+  /** 目录返回的版本、Document 与正式树绑定身份。 */
+  readonly snapshotFingerprint?: string
+  /** 解码后的显式 HTML 名称，不带 #。 */
+  readonly anchors?: readonly string[]
+  readonly sectionIds?: readonly string[]
+  readonly mode?: 'direct' | 'subtree'
+}
+
+/** 角色为发生实质变动的旧节提供的审查材料，仅在本次调用内存活。 */
+export interface SectionDecision {
+  readonly documentId: string
+  /** 旧快照中的临时定位符。 */
+  readonly from: string
+  /** 候选中的 #锚点或临时定位符，可一对多。 */
+  readonly to: readonly string[]
+  readonly action: 'keep' | 'move' | 'merge' | 'reference' | 'defer'
+  readonly reason: string
+}
+
+/** 升级盘点及候选比对，不接受任意候选路径。 */
+export interface PreviewInput {
+  readonly scope: Scope
+  /** 用户点名的外部 Markdown，相对仓库根目录。 */
+  readonly externalPaths: readonly string[]
+  /** 只读盘点绑定的范围、原文和证据快照。 */
+  readonly snapshotFingerprint?: string
+  readonly runId?: string
+  readonly decisions?: readonly SectionDecision[]
+}
+
+/** 校验绑定指定快照的读请求。 */
+function snapshotField(value: unknown): { snapshotFingerprint?: string } {
+  if (value === undefined)
+    return {}
+  if (typeof value !== 'string' || !FINGERPRINT.test(value))
+    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Expected a lowercase SHA-256 snapshotFingerprint.')
+  return { snapshotFingerprint: value }
+}
+
+/** 校验显示名称或临时定位符，拒绝空白和控制字符。 */
+function addresses(value: unknown, field: string): readonly string[] {
+  // 只允许唯一且非空的地址集合。
+  const items = uniqueStrings(value, field, { nonEmpty: true })
+  if (items.some(item => item.length > 1024 || /[\s\p{Cc}]/u.test(item)))
+    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Invalid section address.')
+  return items
+}
+
+/** 严格区分目录投影和只读选择，不接受正文路径。 */
+function parseSectionInput(value: unknown, outline: boolean): SectionInput {
+  if (!isRecord(value))
+    throw new RuntimeFault('REQUEST_INPUT_INVALID', 'Expected a section query object.')
+  // 目录与读取共享的输入字段。
+  const fields = ['documentId', 'snapshotFingerprint']
+  assertExactKeys(value, outline ? fields : [...fields, 'anchors', 'sectionIds', 'mode'], ['documentId'], 'section query')
+  // 拒绝路径伪装为文档身份。
+  const documentId = text(value.documentId, 'documentId')
+  if (!DOCUMENT_ID.test(documentId))
+    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Invalid Document ID.')
+  // 后续读取共用文档身份与可选快照。
+  const base = { documentId, ...snapshotField(value.snapshotFingerprint) }
+  if (outline)
+    return base
+  if (value.anchors === undefined && value.sectionIds === undefined)
+    throw new RuntimeFault('REQUEST_FIELD_MISSING', 'Select anchors or sectionIds.')
+  if (value.sectionIds !== undefined && !base.snapshotFingerprint)
+    throw new RuntimeFault('SNAPSHOT_REQUIRED', 'Refresh document.outline before using temporary sectionIds.')
+  if (value.mode !== undefined && value.mode !== 'direct' && value.mode !== 'subtree')
+    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Expected direct or subtree mode.')
+  return {
+    ...base,
+    ...(value.anchors === undefined ? {} : { anchors: addresses(value.anchors, 'anchors') }),
+    ...(value.sectionIds === undefined ? {} : { sectionIds: addresses(value.sectionIds, 'sectionIds') }),
+    mode: value.mode ?? 'subtree',
+  }
+}
+
+/** 解析角色提供的一条章节去向，不推断语义。 */
+function parseDecision(value: unknown): SectionDecision {
+  // 审查去向的闭合字段集合。
+  const fields = ['documentId', 'from', 'to', 'action', 'reason']
+  if (!isRecord(value))
+    throw new RuntimeFault('REQUEST_INPUT_INVALID', 'Expected a section decision.')
+  assertExactKeys(value, fields, fields, 'decision')
+  // 原文档稳定身份。
+  const documentId = text(value.documentId, 'documentId')
+  // 角色提供的重组理由分类。
+  const action = text(value.action, 'action')
+  if (!DOCUMENT_ID.test(documentId) || !['keep', 'move', 'merge', 'reference', 'defer'].includes(action))
+    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Invalid decision identity or action.')
+  return { documentId, from: text(value.from, 'from', 1024), to: addresses(value.to, 'to'), action: action as SectionDecision['action'], reason: text(value.reason, 'reason', 2048) }
+}
+
+/** 校验只读盘点和受锁保护的候选比对参数。 */
+function parsePreviewInput(value: unknown): PreviewInput {
+  if (!isRecord(value))
+    throw new RuntimeFault('REQUEST_INPUT_INVALID', 'Expected a preview object.')
+  assertExactKeys(value, ['scope', 'externalPaths', 'snapshotFingerprint', 'runId', 'decisions'], ['scope'], 'upgrade.preview')
+  // 预览只支持仓库、域或文档范围。
+  const scope = parseScope(value.scope)
+  if (scope.kind === 'paths' || (value.runId !== undefined && value.snapshotFingerprint === undefined)
+    || (value.decisions !== undefined && (value.runId === undefined || !Array.isArray(value.decisions) || value.decisions.length > 10000))) {
+    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use repository, domains or documents. Candidate comparison requires runId and snapshotFingerprint.')
+  }
+  return {
+    scope,
+    ...snapshotField(value.snapshotFingerprint),
+    externalPaths: value.externalPaths === undefined ? [] : uniqueStrings(value.externalPaths, 'externalPaths', { maximum: 128 }),
+    ...(value.runId === undefined ? {} : { runId: parseRunId(value.runId) }),
+    ...(Array.isArray(value.decisions) ? { decisions: value.decisions.map(parseDecision) } : {}),
+  }
+}
+
 /** 按事务动作解析专属参数，拒绝跨动作字段和无效批准。 */
 function parseTransactionInput(action: TransactionAction, value: unknown): TransactionBeginInput | TransactionCommitInput | TransactionResumeInput | TransactionValidateInput {
   if (!isRecord(value))
@@ -909,7 +1038,7 @@ function parseBudget(value: unknown): Budget | undefined {
 }
 
 // 允许携带预算和续读游标的能力白名单。
-const PAGED = new Set<Capability>(['repository.inspect', 'frontier.query', 'confirmation.check', 'delta.compute', 'growth.measure', 'feedback.match'])
+const PAGED = new Set<Capability>(['repository.inspect', 'document.outline', 'section.read', 'section.references', 'upgrade.preview', 'frontier.query', 'confirmation.check', 'delta.compute', 'growth.measure', 'feedback.match'])
 
 /**
  * 严格解析协议封套与能力输入，不接受未知能力或跨能力参数。
@@ -945,6 +1074,14 @@ export function parseRequest(raw: unknown): RuntimeRequest {
   switch (capability) {
     case 'repository.inspect':
       input = parseInspectInput(raw.input)
+      break
+    case 'document.outline':
+    case 'section.read':
+    case 'section.references':
+      input = parseSectionInput(raw.input, capability === 'document.outline')
+      break
+    case 'upgrade.preview':
+      input = parsePreviewInput(raw.input)
       break
     case 'frontier.query':
       input = parseFrontierInput(raw.input)

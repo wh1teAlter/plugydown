@@ -20,11 +20,13 @@ code:
     - pnpm-workspace.yaml
 ---
 
+<a id="ctx-framework"></a>
 # AAPlugin ownership boundaries
 
-`AGENTS.md` is the shared engineering authority: each subpackage is a product, while framework capability belongs to
+[Repository rules](../../../AGENTS.md) define the boundary. Each subpackage is a product, while framework capability belongs to
 upstream AAPlugin. The boundary applies to future packages as well as Context.
 
+<a id="ctx-ownership"></a>
 ## Ownership
 
 | Layer | Owner | Plugydown supplies |
@@ -37,8 +39,9 @@ upstream AAPlugin. The boundary applies to future packages as well as Context.
 
 A package may implement its own business Runtime and public Extensions; that does not transfer ownership of the
 builder, renderer or host manifests. Context's knowledge transaction is product logic and is distinct from AAPlugin's
-build transaction. `package-context.packaging` shows the public Contributor pattern in use.
+build transaction. The [role Contributors](../../package-context/design/packaging.md#ctx-roles) illustrate the pattern.
 
+<a id="ctx-forbidden"></a>
 ## Prohibited workarounds
 
 1. No post-build rename, copy, patch or deletion inside dist.
@@ -50,10 +53,12 @@ build transaction. `package-context.packaging` shows the public Contributor patt
 7. No platform-specific resources through Public copy, which copies to every Platform.
 8. No broad test skips in place of missing fixtures.
 
-Platform-neutral schemas may use Public. Host-specific resources require appropriate Contributor inputs. Release must
+Platform-neutral schemas, checkers and examples may use Public.
+For example, the [Context build inputs](../../../packages/context/aaplugin.config.ts) copy shared resources to all six hosts. Host-specific resources require appropriate Contributor inputs. Release must
 select complete AAPlugin output units and preserve hidden directories, permissions and licenses instead of repairing
 output after the build. Missing required delivery must fail strict validation or be explicitly declared degraded.
 
+<a id="ctx-gaps"></a>
 ## Framework capability gaps
 
 First exhaust clean Extension, Contributor, Public and Runtime combinations. Record an independent investigation in
@@ -63,14 +68,16 @@ capability rather than silently omitting it.
 
 A product Runtime defect belongs to that package unless evidence establishes a framework gap. Product-specific
 filesystem and maintenance rules belong in its package Domain. Context's rules are documented under
-`package-context.path-and-glob-safety` and `package-context.scratch-lifecycle`, not imposed on every package Runtime.
+[repository paths](../../package-context/design/path-and-glob-safety.md#ctx-lexical) and
+[scratch ownership](../../package-context/manual/scratch-lifecycle.md#ctx-runtime).
 
+<a id="ctx-standards"></a>
 ## Related repository requirements
 
 Use pnpm workspace/catalog and the sole aaplugin build path; tsc is no-emit only. AAPlugin versions must be exact, and
 final product dependencies cannot use file:, outside-repository workspace:, or Git SHA/URL sources. Turborepo and
 Changesets are explicitly excluded; the latter has no npm publishing pipeline to drive. Details belong to
-`engineering.workspace-and-delivery`.
+[toolchain and dependency policy](workspace-and-delivery.md#ctx-dependencies).
 
 `development-standards` owns Chinese TSDoc, risk-based testing, deterministic output and Git change safety. Host tool or
 model preferences must never be presented as Runtime-enforced permissions. Actual host sessions must remain unverified

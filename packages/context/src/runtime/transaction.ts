@@ -2015,3 +2015,31 @@ export async function transaction(root: string, request: RuntimeRequest): Promis
     default: throw new RuntimeFault('ACTION_UNKNOWN', 'transaction action is unknown.')
   }
 }
+
+/**
+ * 在不推进事务的情况下定位当前 Update 的官方候选。
+ * @param root - 业务仓库根目录。
+ * @param runId - 当前写锁所有者。
+ * @param scope - 已批准的精确范围。
+ * @param externalPaths - 审查需要冻结的外部 Markdown。
+ * @returns 校验过的候选树相对路径。
+ * @throws 锁、阶段、权限、范围或显式证据不匹配时拒绝访问。
+ * @remarks 升级候选只读比对阶段使用，不改变恢复或批准合同。
+ */
+export async function reviewCandidatePath(root: string, runId: string, scope: Scope, externalPaths: readonly string[]): Promise<string> {
+  // 只允许查看当前写锁标识的运行。
+  const lock = await readLockOwner(root)
+  if (lock.state !== 'valid' || lock.runId !== runId)
+    throw new RuntimeFault('PREVIEW_RUN_INVALID', 'Inspect and resume the active Update first.')
+  // 冻结的授权范围不随预览输入变化。
+  const manifest = await loadManifest(root, runId)
+  if (manifest.command !== 'update' || !['staged', 'validated'].includes(manifest.phase)
+    || stableJson(manifest.scope as JsonValue) !== stableJson(scope as JsonValue)
+    || externalPaths.some(file => !manifest.evidencePaths.includes(file))
+    || manifest.confirmedDocumentIds?.length) {
+    throw new RuntimeFault('PREVIEW_RUN_INVALID', 'Use the exact Update scope, bind external evidence and omit confirmation-only IDs.')
+  }
+  await assertSnapshotFresh(root, manifest)
+  await assertDeclaredEvidenceFresh(root, manifest)
+  return candidatePath(runId)
+}

@@ -26,12 +26,14 @@ code:
     - packages/context/tests/runtime/migration.test.ts
 ---
 
+<a id="ctx-migration"></a>
 # Migration and confirmation after Git changes
 
 Ordinary rebase and merge do not require a ledger repair. Resolve actual Markdown conflicts, then use confirmation.check
 to determine whether the resulting complete inputs match a historical confirmation. Do not treat conflict resolution
 or hash computation as semantic review.
 
+<a id="ctx-after-merge"></a>
 ## Current-layout workflow
 
 1. Call repository.inspect and resume any active transaction. Correct invalid structure or damaged records explicitly.
@@ -40,7 +42,7 @@ or hash computation as semantic review.
    documentContentKnown distinguishes source-only drift from a body/front-matter combination not previously confirmed.
 4. Review the actual changed claims and their sources. If still accurate, use an authorized Update with those IDs in
    confirmedDocumentIds; leave the Markdown alone. Otherwise edit the authorized candidate's prose or source declaration.
-   Missing old paths may be corrected directly in this checkout; never restore fake source files to pass validation.
+   For missing paths, correct declarations in an authorized ordinary candidate. Never restore fake sources.
 5. Validate the complete candidate, review every newly confirmed input, approve both returned fingerprints and commit.
    The final candidate must have valid declared sources. Recheck confirmations after commit.
 
@@ -49,6 +51,11 @@ matched only if front matter and current sources also match that same complete r
 approval. Delete/modify, ID changes, actual Markdown conflicts and conflicting global baseline objects still require a
 concrete resolution. No local merge driver, hook or AI-specific rebase wrapper is required for matching correctness.
 
+A request to reorganize existing format 1 Markdown follows a [separate in-place workflow](capability-invocation.md#ctx-upgrade).
+Keep declarations unchanged there. Use [confirmation tests](../../../packages/context/tests/runtime/confirmation.test.ts)
+to distinguish exact matches, source drift and novel merged content.
+
+<a id="ctx-legacy"></a>
 ## One-time legacy migration
 
 A legacy root meta.json cannot be used by ordinary current-format maintenance. Upgrade the paired clients and CI before
@@ -72,6 +79,11 @@ Migration copies the old repository/convergence baseline values. It does not adv
 about current sources. Source changes during migration approval do not invalidate a historical import unless those files
 were explicitly declared as evidence; current confirmation matching still detects the resulting mismatch.
 
+A release that retains format 1 needs no layout conversion. After an actual conversion, inspect again and
+preview any requested content upgrade independently. Only the converted historical tuples carry forward.
+See [migration tests](../../../packages/context/tests/runtime/migration.test.ts).
+
+<a id="ctx-failures"></a>
 ## Failure and consumer boundaries
 
 Candidate/source changes in ordinary Update invalidate approval; formal Context changes require a fresh transaction.
@@ -82,3 +94,6 @@ sentinels to obtain a passing check.
 A successful check is not a CI policy verdict. A consumer must validate format, repository scope, summary and all pages.
 An exact-basis policy requires all Documents matched; a content-guard policy may allow source-only drift but must still
 reject invalid sources and previously unconfirmed content. The business repository explicitly chooses its policy.
+
+An older format 1 client can read and append confirmations while lacking the newer
+[retention workflow](../design/meta-ledger.md#ctx-retention). Resolve an active Compact with a compatible Runtime.

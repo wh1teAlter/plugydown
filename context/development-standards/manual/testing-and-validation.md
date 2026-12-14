@@ -17,9 +17,10 @@ code:
     - .github/workflows/ci.yml
 ---
 
+<a id="ctx-checks"></a>
 # Testing and validation
 
-Run the repository gates:
+Run the [repository gates](../../../AGENTS.md) from the workspace root in this order.
 
 ```sh
 pnpm lint
@@ -34,6 +35,7 @@ pnpm verify:delivery
 `pnpm check` covers only the first four. Type checking must not emit delivery bytes; the build path is AAPlugin.
 Recursive scripts skip missing package scripts, so package onboarding must explicitly provide the applicable checks.
 
+<a id="ctx-risks"></a>
 ## Test risks, not just happy paths
 
 Add tests according to feature risk. The repository names transaction failures and fault injection, recovery outcomes,
@@ -45,16 +47,24 @@ Routine tests and CI are offline and invoke no models. Tests must not depend on 
 or environment values. Isolated temporary fixtures and fixed inputs may exercise these boundaries without letting the
 machine's ambient state determine expected behavior. A pass establishes the assertions executed, not unmeasured coverage.
 
+For a bounded result, test both outcomes. If an item fits but the next one does not, the cursor must advance.
+If the first complete item cannot fit, require an actionable failure and no stalled cursor.
+The [section tests](../../../packages/context/tests/runtime/sections.test.ts) exercise both cases.
+
+<a id="ctx-reproducibility"></a>
 ## Deterministic delivery
 
 Generated files and reports must not contain timestamps, absolute or temporary paths, environment values or credentials.
 Compare two consecutive builds for artifact bytes and reports; preserve hidden directories, permissions and licenses.
 AAPlugin dependencies are exact catalog versions because silently changing the builder would invalidate byte-equivalence
-assumptions. Package-specific snapshot and delivery implementations belong in the package Domain.
+assumptions. Follow the [CI comparison](../../../.github/workflows/ci.yml).
+The [Context procedure](../../package-context/manual/build-and-acceptance.md#ctx-compare-builds) shows how to reproduce it locally.
 
+<a id="ctx-reporting"></a>
 ## Report only executed evidence
 
 Distinguish automated schema/layout checks, execution of a built Node Runtime, simulated host callbacks and actual host
 sessions. None substitutes for the next. Record unsupported or unexecuted host behavior explicitly; tool/model
 preferences must not be described as enforced Runtime permissions. For Context's actual acceptance procedures and
-current gaps, use `package-context.build-and-acceptance` and `package-context.verification-and-gaps`.
+current gaps, use [host acceptance](../../package-context/manual/build-and-acceptance.md#ctx-host-sessions) and
+[verification limits](../../package-context/design/verification-and-gaps.md#ctx-limits).

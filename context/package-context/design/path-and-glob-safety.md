@@ -17,12 +17,14 @@ code:
     - packages/context/public/schemas/runtime.schema.json
 ---
 
+<a id="ctx-paths"></a>
 # Path and glob safety
 
-Filesystem reads are centralized in repository.ts. Transaction code additionally inspects its owned temporary and
+Filesystem reads are centralized in [repository.ts](../../../packages/context/src/runtime/repository.ts). Transaction code additionally inspects its owned temporary and
 cleanup paths with lstat and copies the prechecked formal tree with fs.cp during staging. Runtime never starts Git
 or other subprocesses. Known errno failures become safe product diagnostics; unknown exceptions retain their identity.
 
+<a id="ctx-lexical"></a>
 ## Lexical rules
 
 `assertSafeRelativePath` in `packages/context/src/runtime/repository.ts` rejects, each with its own code:
@@ -41,6 +43,7 @@ Note that `~` is rejected anywhere inside a segment, not just as a leading chara
 on POSIX. The rules are deliberately stricter than any single platform requires so that the same path text is safe
 everywhere.
 
+<a id="ctx-physical"></a>
 ## Physical resolution
 
 `resolveRepositoryPath` real-paths the root, resolves the candidate against it, and confirms containment
@@ -48,12 +51,19 @@ everywhere.
 
 - a symlink at *any* segment is `PATH_SYMLINK`, even if it points back inside the root
 - a non-directory in a parent position is `PATH_PARENT_NOT_DIRECTORY`
-- with `allowMissingTail`, a missing final segment returns the intended absolute path instead of failing, which is how
+- with `allowMissingTail`, the first missing segment returns the intended absolute path instead of failing, which is how
   the write plane targets paths it is about to create
 
 Refusing inward-pointing symlinks is stricter than containment requires. The reason is that following any link makes the
 mapping from declaration to file set depend on link state, which would make source fingerprints unstable.
 
+A Markdown link may use a relative parent segment. The [link resolver](../../../packages/context/src/runtime/markdown.ts)
+decodes and joins the path relative to its containing file before checking the repository boundary. It resolves
+Context targets against the selected graph. Ordinary files get a safe existence check only. Absolute paths,
+root escapes and symlinks cannot supply targets. External URLs are classified without network requests.
+This does not relax the lexical rules for explicit source paths.
+
+<a id="ctx-globs"></a>
 ## The glob language is intentionally tiny
 
 `assertSourcePattern` layers four rules on top of the lexical ones:
@@ -69,7 +79,7 @@ mapping from declaration to file set depend on link state, which would make sour
    legal; root patterns such as `.git/config`, `.scratch/input.md`, `context/service/domain.md`, and
    `src/node_modules/pkg.ts` are not.
 
-There is no separate exact-path validator. `code.paths`, `scope.paths`, and `frontier.query` `selectors.codePaths` all
+For source declarations there is no separate exact-path validator. `code.paths`, `scope.paths`, and `frontier.query` `selectors.codePaths` all
 use `assertSourcePattern`; globs are allowed. `assertSourcePath`, `PATH_GLOB_INVALID`, and schema `$defs.sourcePath`
 do not exist. Both published schemas encode the same first-segment-versus-`node_modules` rule in `$defs.sourcePattern`.
 
@@ -78,6 +88,10 @@ segments and `*` within a segment becomes `.*` with everything else regex-escape
 candidate)` is one-way: exact string equality, or glob-match when the declaration contains `*`. A declaration without
 `*` never enters the matcher.
 
+The optional upgrade externalPaths list is narrower. It accepts explicit, repository-relative Markdown
+files and rejects glob patterns. See [preview input tests](../../../packages/context/tests/runtime/upgrade.test.ts).
+
+<a id="ctx-expansion"></a>
 ### Glob expansion walks only what a pattern can match
 
 Declaration and expansion are different steps. `expandGlob` starts at the pattern's first segment, which is always a
@@ -94,6 +108,7 @@ The first-segment rule stops knowledge from declaring the live `context/` tree a
 fingerprints self-referential. It does not restrict `packages/`: a glob such as `packages/foo/src/**` expands in this
 working tree.
 
+<a id="ctx-limits"></a>
 ## Resource ceilings
 
 | Limit | Value | Applies to |
@@ -114,6 +129,7 @@ other expansion problem is attributed to its owning Document as a recoverable is
 `readTree` enforces the same two ceilings under different names (`FORMAL_FILE_LIMIT_EXCEEDED`,
 `FORMAL_BYTE_LIMIT_EXCEEDED`) and refuses any non-ordinary entry.
 
+<a id="ctx-sampling"></a>
 ## Expansion is one bounded operation
 
 `expandSourcePatternSets` takes every owner's patterns at once and:
@@ -131,3 +147,6 @@ Confirmation storage is validated independently: ordinary directories by Documen
 lowercase key, canonical payload bytes and matching identity. It uses the shared file-count and byte ceilings; even
 historical records without a current Document must be structurally valid. Current confirmation state is never computed
 from a partial source expansion, and source-unavailable inputs receive no fabricated key.
+
+Use [repository tests](../../../packages/context/tests/runtime/repository.test.ts) for special files,
+resource limits and the difference between rejected matches and unrelated subtrees.

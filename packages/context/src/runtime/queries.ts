@@ -177,6 +177,7 @@ export async function repositoryInspect(root: string, request: RuntimeRequest): 
   // 构造同一合同的完整响应，亦供分页预算计算。
   const response = (items: readonly JsonObject[], cursor?: string): RuntimeResponse => runtimeResponse('repository.inspect', cursor === undefined ? 'success' : 'incomplete', {
     data: {
+      ...(input.capabilities ? { capabilities: { sections: 1, upgradePreview: 1 } } : {}),
       context: { state: layout === 'legacy' ? 'legacy' : graph.formalState, sourceState: checked?.graph.sourceState ?? graph.sourceState, ...(graph.contextFingerprint === undefined ? {} : { fingerprint: graph.contextFingerprint }) },
       meta: { state: graph.metaState, layout },
       ...(graph.formalState === 'absent' ? {} : { counts: { ...graph.counts } }),

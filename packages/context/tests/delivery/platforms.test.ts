@@ -140,6 +140,27 @@ afterAll(async () => {
 })
 
 describe('published six-platform Context delivery', () => {
+  it('exercises the delivered read-only checker and both isolated upgrade examples', async () => {
+    // 始终从官方分发入口解析插件根目录。
+    const unit = await codexPluginRoot(path.join(root, 'dist/codex/marketplace'))
+    // 随交付单元提供的离线检查器。
+    const checker = path.join(unit, 'integrations/sections.mjs')
+    // 校验检查器退出状态的最小消费端仓库。
+    const sample = await fs.mkdtemp(path.join(root, 'sections-'))
+    await fs.mkdir(path.join(sample, 'src'))
+    await fs.writeFile(path.join(sample, 'src/service.ts'), 'example')
+    await writeContext(sample, [SERVICE_DOMAIN])
+    /** 使用样例仓库作为 cwd，不向 Runtime 传入根路径。 */
+    const check = () => execFileSync(process.execPath, [checker], { cwd: sample, encoding: 'utf8', stdio: 'pipe' })
+    expect(JSON.parse(check())).toMatchObject({ errors: 0 })
+    await fs.appendFile(path.join(sample, 'context/service/domain.md'), '[missing](#missing)')
+    expect(check).toThrow()
+    // 打包后的样例在独立临时目录执行完整事务。
+    const output = execFileSync(process.execPath, [path.join(unit, 'integrations/sections-demo.mjs')], { cwd: sample, encoding: 'utf8', timeout: 90000 })
+    expect(output).toContain('no_change')
+    expect(output).toContain('English Init')
+  }, 100000)
+
   it.each(Object.keys(deliveries) as (keyof typeof deliveries)[])('%s ships usable Runtime, roles, Skills and licenses', async (platform) => {
     const result = await verifyDelivery(root, platform, business)
     const original = await verifyDelivery(root, 'claude-code', business)

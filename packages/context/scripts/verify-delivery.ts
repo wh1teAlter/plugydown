@@ -145,10 +145,12 @@ export async function verifyDelivery(packageRoot: string, platform: keyof typeof
   // 必须随 Runtime 保留的第三方许可证原始文本。
   const license = await fs.readFile(path.join(content, 'runtime/context/THIRD_PARTY_LICENSES.txt'), 'utf8')
   assert.match(license, /yaml/)
+  assert.match(license, /mdast-util-from-markdown/)
+  assert.match(license, /micromark-core-commonmark/)
   for (const name of ['runtime', 'document', 'meta', 'confirmation']) {
     assert.deepEqual(await fs.readFile(path.join(unit, `schemas/${name}.schema.json`)), await fs.readFile(path.join(packageRoot, `public/schemas/${name}.schema.json`)))
   }
-  for (const name of ['retention.mjs', 'retention.md', 'retention-proposal.yml', 'retention-guard.yml'])
+  for (const name of ['sections.mjs', 'sections-demo.mjs', 'retention.mjs', 'retention.md', 'retention-proposal.yml', 'retention-guard.yml'])
     assert.deepEqual(await fs.readFile(path.join(unit, 'integrations', name)), await fs.readFile(path.join(packageRoot, 'public/integrations', name)))
   // 交付单元公开的 Skill 目录集合。
   const skills = Object.keys(files).filter(file => file.endsWith('/SKILL.md'))
@@ -160,6 +162,20 @@ export async function verifyDelivery(packageRoot: string, platform: keyof typeof
   // 已构建的 Context Operating Skill 正文。
   const operatingSkill = await fs.readFile(path.join(content, 'skills/context/SKILL.md'), 'utf8')
   assert(operatingSkill.includes('../../runtime/agents/index.md'))
+  assert(operatingSkill.includes('references/upgrade.md'))
+  for (const name of ['runtime.md', 'upgrade.md']) {
+    // 比较源参考和分发字节，防止平台转换遗漏指南。
+    const reference = `skills/context/references/${name}`
+    const delivered = await fs.readFile(path.join(content, reference))
+    assert.deepEqual(delivered, await fs.readFile(path.join(packageRoot, 'src', reference)))
+    if (name === 'runtime.md') {
+      // 每个 JSON 围栏都是完整合法的单请求或单响应。
+      const examples = [...delivered.toString().matchAll(/```json\n([\s\S]*?)\n```/g)]
+      assert(examples.length > 0)
+      for (const example of examples)
+        assert(conforms(JSON.parse(example[1]!)), JSON.stringify(conforms.errors))
+    }
+  }
   // 已构建的内部角色调用索引文本。
   const index = await fs.readFile(path.join(content, 'runtime/agents/index.md'), 'utf8')
   assert(index.includes(`Platform: ${platform}.`))

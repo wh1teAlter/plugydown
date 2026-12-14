@@ -14,16 +14,17 @@ code:
     - package.json
 ---
 
+<a id="ctx-standards"></a>
 # Development standards
 
-This Domain records requirements that apply across Plugydown packages. `AGENTS.md` is the repository authority;
-ESLint and root scripts implement only part of those requirements. Product-specific protocols, role workflows and
-acceptance evidence remain in each `package-<name>` Domain.
+Start with [the repository rules](../../AGENTS.md). They apply to every package. ESLint and root scripts check
+only part of them. Use [Engineering](../engineering/domain.md#ctx-ownership) for the machinery that runs the checks.
+A product's protocol, roles and acceptance evidence belong in its own `package-<name>` Domain.
 
-- `development-standards.coding-and-comments` covers implementation conventions, Chinese TSDoc and safe changes.
-- `development-standards.testing-and-validation` covers the verification gates, risk coverage and deterministic output.
-- `development-standards.describe-mechanisms-not-rewritten-values` preserves the reusable documentation lesson about
-  explaining mechanisms rather than repeating values that routine automation changes.
-
-The distinction from `engineering` is practical: engineering explains the shared workspace and delivery machinery;
-this Domain states how contributors must write, verify and describe changes made through that machinery.
+| What am I changing? | Open first | Check before finishing |
+|---|---|---|
+| TypeScript, scripts or test helpers | [Toolchain](manual/coding-and-comments.md#ctx-tools) | [Chinese TSDoc and local comments](manual/coding-and-comments.md#ctx-comments) |
+| A checkout with local work | [Preserve staged and unstaged changes](manual/coding-and-comments.md#ctx-git-safety) | [Report only executed checks](manual/testing-and-validation.md#ctx-reporting) |
+| A failure path, cursor or filesystem boundary | [Risk and counterexamples](manual/testing-and-validation.md#ctx-risks) | [Required gates](manual/testing-and-validation.md#ctx-checks) |
+| A distributed artifact | [Reproducibility](manual/testing-and-validation.md#ctx-reproducibility) | [What CI compares](../engineering/design/workspace-and-delivery.md#ctx-ci) |
+| Documentation after a version bump | [Replace the recital with the mechanism](reflections/describe-mechanisms-not-rewritten-values.md#ctx-correction) | [When a literal matters](reflections/describe-mechanisms-not-rewritten-values.md#ctx-exceptions) |

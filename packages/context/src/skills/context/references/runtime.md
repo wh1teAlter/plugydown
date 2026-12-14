@@ -41,8 +41,12 @@ Old `/v1` wire requests and unknown format fail. Do not retry them by deleting f
 
 | Capability | Input / meaning |
 |---|---|
-| `repository.inspect` | optional `selectedDocumentIds` OR `migration: true`; missing, legacy, invalid, ready and active run discovery |
+| `repository.inspect` | optional `selectedDocumentIds` OR `migration: true` OR standalone `capabilities: true`; missing, legacy, invalid, ready and active run discovery |
 | `frontier.query` | `depth: 1|2|3`, optional `selectors`, `requiresClosure`; current Markdown is the content authority |
+| `document.outline` | headings and anchors in one Document, raw UTF-8 ranges and snapshot |
+| `section.read` | selected full sections or direct content only |
+| `section.references` | outbound links for the same selection |
+| `upgrade.preview` | scoped inventory or comparison against an authorized Update candidate |
 | `graph.validate` | `{}`; checks structure, record integrity and all declared sources; success is not semantic confirmation |
 | `confirmation.check` | optional `scope` (repository default), `explain` (false default); derived match facts |
 | `confirmation.retention` | `{}`; unpaged counts and retention plan fingerprint; complete sources required |
@@ -197,3 +201,103 @@ Temporary paths are exactly `.scratch/evidence/<id>/`, `.scratch/runs/<runtime-u
 `.scratch/investigations/<slug>-<8-hex-identity>.md`, `.scratch/feedback/<slug>-<8-hex-identity>.md`. Use lowercase names,
 no timestamps, and never delete collections or unknown siblings. No lock expiry by PID/time. Promoted Feedback is removed
 only after successful commit; otherwise retain it. Formal confirmation files are collaboration evidence, not cache.
+
+## 章节与升级协议扩展
+
+格式仍为 1。先用上文普通 inspect，处理 activeRun、状态与诊断。ready 后单独协商一次，勿向旧查询添加新字段。
+
+```json
+{"protocol":"plugydown.context.runtime","format":1,"capability":"repository.inspect","input":{"capabilities":true}}
+```
+
+成功时读取 `data.capabilities`。仅在 `sections: 1` 时调用章节能力，仅在 `upgradePreview: 1` 时调用升级检查。
+严格旧版会对这个独立请求返回如下失败。仅对该探测的单一 REQUEST_FIELD_UNKNOWN 识别为旧协议。
+格式、传输、结构、锁、未知错误及已协商能力自身的失败照常处理。未支持升级检查时提示更新完整插件，
+不可假称检查通过。未支持章节时保留 L1 → 域入口 → L2 和强前置 → 选定全文的旧流程。
+
+```json
+{"protocol":"plugydown.context.runtime","format":1,"capability":"repository.inspect","status":"failed","diagnostics":[{"code":"REQUEST_FIELD_UNKNOWN","severity":"error","message":"repository.inspect input contains an unknown field."}]}
+```
+
+```json
+{"protocol":"plugydown.context.runtime","format":1,"capability":"frontier.query","input":{"depth":3,"selectors":{"documentIds":["lib"]}}}
+```
+
+### 发现和读取
+
+以下请求与完整响应来自随附英文样例。实际请求使用本次返回的 ID 和指纹，逐条送入标准输入。插件版本改变后刷新章节和升级快照。
+需跨文档比较时核对 contextFingerprint。不同文档各用自己的 snapshotFingerprint。
+
+```json
+{"protocol":"plugydown.context.runtime","format":1,"capability":"document.outline","input":{"documentId":"lib"}}
+```
+
+```json
+{"protocol":"plugydown.context.runtime","format":1,"capability":"document.outline","status":"success","data":{"bodyBytes":67,"contextFingerprint":"aa55ef123ce071a0ac81769f55709bd128782519a8f07503df48e30514cb2079","documentId":"lib","items":[{"anchors":[],"directEndByte":67,"endByte":67,"estimatedTokens":23,"headingByte":0,"level":1,"sectionId":"h1-1","startByte":0,"title":"Library"}],"offset":0,"related":[],"requires":[],"snapshotFingerprint":"4eb0201077e6c867c3049be9efbb3b71ab46a5724a501dc59721122f922dff27","total":1}}
+```
+
+```json
+{"protocol":"plugydown.context.runtime","format":1,"capability":"section.read","input":{"documentId":"lib","snapshotFingerprint":"4eb0201077e6c867c3049be9efbb3b71ab46a5724a501dc59721122f922dff27","sectionIds":["h1-1"]}}
+```
+
+```json
+{"capability":"section.read","data":{"bodyBytes":67,"contextFingerprint":"aa55ef123ce071a0ac81769f55709bd128782519a8f07503df48e30514cb2079","documentId":"lib","items":[{"endByte":67,"fragmentLinks":[],"includesChildren":false,"matchedBy":"sectionId","omittedChildren":[],"sectionId":"h1-1","startByte":0,"text":"# Library\nReject absent values. See [test](../../tests/reject.py).\n","titlePath":["Library"]}],"offset":0,"related":[],"requires":[],"snapshotFingerprint":"4eb0201077e6c867c3049be9efbb3b71ab46a5724a501dc59721122f922dff27","total":1},"format":1,"protocol":"plugydown.context.runtime","status":"success"}
+```
+
+```json
+{"protocol":"plugydown.context.runtime","format":1,"capability":"section.references","input":{"documentId":"lib","snapshotFingerprint":"4eb0201077e6c867c3049be9efbb3b71ab46a5724a501dc59721122f922dff27","sectionIds":["h1-1"]}}
+```
+
+```json
+{"capability":"section.references","data":{"bodyBytes":67,"contextFingerprint":"aa55ef123ce071a0ac81769f55709bd128782519a8f07503df48e30514cb2079","documentId":"lib","items":[{"href":"../../tests/reject.py","kind":"file","path":"tests/reject.py","sectionId":"h1-1","startByte":36}],"offset":0,"related":[],"requires":[],"snapshotFingerprint":"4eb0201077e6c867c3049be9efbb3b71ab46a5724a501dc59721122f922dff27","total":1},"format":1,"protocol":"plugydown.context.runtime","status":"success"}
+```
+
+已知稳定名称时一次直接读取，名称按原字符传入，不加 #，路径中的片段先按 URI 解码一次。
+可选 snapshotFingerprint，依赖先前结果时必须传入。以下使用中文多域样例，预算是示例输入。
+
+```json
+{"protocol":"plugydown.context.runtime","format":1,"capability":"section.read","input":{"documentId":"view.accept","anchors":["gate"]},"budget":{"items":1,"estimatedTokens":1500}}
+```
+
+- 目录按 CommonMark 顶层 ATX、Setext 标题排序，前言为 level 0。所有范围从 YAML 结束行之后
+  的原始正文起算，UTF-8 左闭右开，保留正文 BOM、CRLF、行尾空格和末尾换行。startByte 包括绑定
+  的独占行锚点，headingByte 指向标题所在行，directEndByte 截止下一标题，endByte 截止下一同级或
+  更高标题。首个标题前仅有空白时一并保留。旧 body.startByte 在规范化正文上计数，只有两份字节相同
+  时才能直接互换。旧指纹和确认保持不变。
+- 独占行 `<a id="gate"></a>` 或 `<a name='gate'></a>` 可连续出现，允许间隔一空行。
+  anchors 首项为主名称，其余为别名。多标题共享业务区时显式地址只指向实际目标。blockAnchors 给出
+  段落或列表入口和位置，通过所属节读取。ambiguousAnchors 标记同名歧义，按该名称读取会失败。
+  sectionId 是快照内临时地址，不要写进 Markdown。使用 sectionIds 必须带 snapshotFingerprint。
+- read 和 references 至少提供 anchors、sectionIds 之一，可混选。mode 缺省 subtree，direct 只取直属。
+  按文档顺序合并重叠，titlePath 定位，includesChildren 表示实际覆盖，omittedChildren 列出未选择的
+  直接子节，fragmentLinks 提示后续追读。它们不会推断哪一条是语义例外。结合目录、路由和引用核实。
+  success 仅表示当前选择读完。requires 是文档前置，related 是可选关系，引用不会改变它们。
+- 引用按出现位置返回。fragment、document、document-fragment、file、external、unresolved 分别表示
+  本篇片段、跨篇文档、跨篇片段、普通文件、外部目标及无法解析。只解析 Markdown 链接和引用式链接。
+  明确区分显式锚点、块和常见标题片段提示。不执行内容，不联网，不跟随循环或符号链接，不自动取正文。
+  文件仅核对存在性，普通文件内的片段、宿主特定 slug、脚本生成入口、HTML 超链接和语义均需另验。
+- 返回 total、offset，incomplete 带 nextAction=continue 和顶层 cursor。续页保持能力、输入、预算不变。
+  快照或游标过期时刷新，切勿拼接不同快照。目录估算为子树原始字节数除以三向上取整。响应字节按缩进
+  JSON 含末尾 LF，估算 token 按紧凑 JSON 的 UTF-8 字节数除以三向上取整，包含元数据和游标。
+  单项过大会报告所需预算，不返回无进展游标。BUDGET_TOO_SMALL 可提高预算并从头请求，或改选直属
+  内容、子节。RESULT_ITEM_TOO_LARGE 超过硬限制，必要时用原全文分块。失败诊断使用原有协议错误封套，
+  极小预算可能连错误封套都容不下。空引用集正常返回空数组。
+
+### 升级检查
+
+```json
+{"protocol":"plugydown.context.runtime","format":1,"capability":"upgrade.preview","input":{"scope":{"kind":"domains","ids":["view"]},"externalPaths":["AGENTS.md"]}}
+```
+
+scope 必填，仅 repository、domains、documents。externalPaths 可省略，最多 128 个明确的仓库相对
+Markdown 路径。首次预览不需要事务或 Git 证据。逐页收集 document、mapping、link、caller、external。已改候选另有 destination 行，包含新标题、临时 ID 和直属范围。
+summary 统计完整范围的 documents、changed、errors 和 suggestions。只读盘点的 changed 为零，
+拟重写内容由角色审阅后补充。errors 或未决关键冲突阻止批准。建议无需强制修复。
+`modified` 和前后摘要比较原始正文，字节与估算值不代表模型实际消耗。
+
+复查原计划时在 input 加 snapshotFingerprint。候选比对还要加当前 Update 的 runId 和可选 decisions，
+每个元素为 `{"documentId":"lib","from":"h1-1","to":["h1-1"],"action":"keep","reason":"Link verified test"}`。
+action 可选 keep、move、merge、reference、defer。旧节去向须唯一声明，to 可以有多个目标。
+候选范围须与 begin 相同，外部文件必须列入 evidencePaths，省略 confirmedDocumentIds。
+比对发生在 validate 前和正式 validate 后。后者需要核对 candidateFingerprint，审批双指纹仍取自 validate。
+具体角色协议、成功与失败演练只在维护时加载同目录的 `upgrade.md`。

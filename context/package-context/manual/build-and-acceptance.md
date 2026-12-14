@@ -26,16 +26,17 @@ code:
     - .github/workflows/release.yml
 ---
 
+<a id="ctx-acceptance"></a>
 # Build and acceptance
 
-How to run the gates. Why they exist, how the published schemas are validated, CI, and verification limits live in
-`package-context.verification-and-gaps`. Packaging and the single-builder invariant live in `package-context.packaging`.
-
 Use Node.js 24 or later and the root-pinned pnpm. Install with `pnpm install --frozen-lockfile`.
+For why each check matters, see [the verification boundaries](../design/verification-and-gaps.md#ctx-limits).
+Use the [packaging contract](../design/packaging.md#ctx-configuration) to locate the complete release unit.
 
+<a id="ctx-gates"></a>
 ## The gates
 
-`AGENTS.md` required sequence, in this order:
+Run the [required gates](../../../AGENTS.md) in order.
 
 ```
 pnpm lint
@@ -67,6 +68,7 @@ Root `lint` is `eslint .`. `typecheck`, `test`, `build`, `validate`, `inspect`, 
 `packages/context/vitest.config.ts` collects nested test files through `tests/**/*.test.ts` and leaves coverage
 disabled. Passing tests establish those assertions, not a branch-coverage or real-host acceptance claim.
 
+<a id="ctx-compare-builds"></a>
 ## Compare consecutive builds
 
 Byte and mode equivalence is an acceptance criterion. Capture the following output after each of two consecutive
@@ -84,23 +86,44 @@ absolute or temporary paths, environment values, or credentials.
 CI runs this for you on pushes to `main` and `dev` and on pull requests, and as the first stage of a release: the gates
 up to `validate`, then the repeated-build comparison, then `verify:delivery`. The verifier executes the mapped
 Runtime for every Platform with a separate business repository as cwd and requires an absent-Context response.
-It also checks Runtime mode `0755`, adjacent licenses, role links and bodies, and schema bytes. Do not substitute
+The [verifier](../../../packages/context/scripts/verify-delivery.ts) also checks Runtime mode `0755`, licenses,
+role links and bodies, schema bytes, the shipped integrations, references and JSON examples. Do not substitute
 checking only marketplace directories: OpenCode and Pi deliver workspace and package units.
 
+<a id="ctx-publish"></a>
 ## Publishing
 
 To publish, bump the version in `packages/context/package.json`, merge to `main`, then run the release workflow by hand
 (a dry run is available). It reuses CI, selects complete units through `packages/context/delivery.json`, publishes
 `release-<platform>` branches, then creates `context--v<version>` and the GitHub Release. Preserve output bytes,
-modes, hidden directories, and licenses; do not patch `dist/` to make installation work. The detailed failure and
-rerun behavior lives in `package-context.verification-and-gaps`.
+modes, hidden directories, and licenses; do not patch `dist/` to make installation work. Check the [release retry rules](../../engineering/design/workspace-and-delivery.md#ctx-release) for partial publication.
 
+Consumers should pin a verified publication revision and corresponding digest, resolve Codex's plugin path
+from the marketplace and update the complete installation. Refresh hook trust where applicable.
+Use the [package instructions](../../../packages/context/README.md) for CI and client rollout.
+A plugin update alone never starts a content upgrade.
+
+<a id="ctx-examples"></a>
+## How do I reproduce the upgrade and retrieval checks?
+
+After building, run `pnpm --filter @plugydown/context bench:sections` at the repository root.
+The [shipped demo](../../../packages/context/public/integrations/sections-demo.mjs) runs the actual Node CLI
+in isolated synthetic repositories. It supplies fixed role decisions and Git evidence.
+Compare total response bytes, estimated tokens, call counts, repeated elapsed times and required facts separately.
+A smaller response can require more calls. Read the [experiment design](../../../packages/context/sections.md).
+
+For a read-only check, run `node "$UNIT/integrations/sections.mjs"` from the target repository root.
+Set UNIT to the installed directory containing integrations. Append explicitly selected external Markdown paths
+as needed. Link errors fail the check, while structural suggestions alone are advisory.
+Keep existing confirmation gates in place. No model session is exercised by either command.
+
+<a id="ctx-host-sessions"></a>
 ## Real-host acceptance
 
-After the automated gates, use `packages/context/README.md` for each host's complete-unit installation and
-`packages/context/host-validation.md` for acceptance in a disposable business Git repository. Keep Node 24+ on PATH.
-OpenCode merges the `.opencode/` and `schemas/` overlay with existing repository configuration; Pi can install its Git
-package ref. Antigravity instructions apply to the CLI.
+After the automated gates, use [the README](../../../packages/context/README.md) for each host's complete-unit installation and
+[the host checklist](../../../packages/context/host-validation.md) for acceptance in a disposable business Git repository. Keep Node 24+ on PATH.
+OpenCode merges `.opencode/`, `schemas/` and `integrations/` with existing repository configuration, and Pi can install its Git
+package ref. Treat Antigravity CLI evidence as specific to that client.
 
 Record host version and installation source, confirm workflow discovery, resolve the actual Skill/Runtime/index paths,
 and send `repository.inspect` from business cwd. Exercise the native Agent or inline role indicated by the index, then
@@ -115,3 +138,8 @@ new envelope; a plugin upgrade alone does not update that adapter.
 
 The source host-validation checklist records the full real-host matrix as unexecuted. Record only scenarios actually
 performed; schema checks, direct Node execution and simulated callbacks do not establish every host lifecycle behavior.
+
+For Codex, separately check the marketplace source, installed files, hook trust, actual process event and
+model-visible startup data from a subdirectory. For the recommended architecture, ask for a no-write preview
+first. Then exercise a scoped authorized Update, a second preview and an ordinary incremental edit.
+Report these separately from the [offline example](#ctx-examples).

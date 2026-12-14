@@ -20,30 +20,33 @@ code:
     - .github/workflows/release.yml
 ---
 
+<a id="ctx-engineering"></a>
 # Shared engineering
 
 Plugydown is a monorepo of AI workflow products. Each directory under `packages/` owns a product built with AAPlugin;
 framework lifecycle and host rendering belong upstream. This Domain owns infrastructure and boundaries shared by those
 products. It does not make `packages/context` internals into a reusable framework.
 
+<a id="ctx-ownership"></a>
 ## Route by ownership
 
-| Question | Start with |
-|---|---|
-| Workspace, dependencies, root scripts and current release wiring | `engineering.workspace-and-delivery` |
-| AAPlugin ownership, prohibited workarounds and capability gaps | `engineering.aaplugin-boundaries` |
-| Adding another product and its knowledge Domain | `engineering.adding-a-package` |
-| Coding, comments, tests and change safety | `development-standards` |
-| Context Runtime, roles and host-specific delivery | `package-context` |
+| Question | Start here | Follow when relevant |
+|---|---|---|
+| Can I change a dependency or build input? | [Version policy](design/workspace-and-delivery.md#ctx-dependencies) | [Ownership](design/aaplugin-boundaries.md#ctx-ownership) |
+| A platform output is missing. Can I patch it? | [Prohibited workarounds](design/aaplugin-boundaries.md#ctx-forbidden) | [Investigate a framework gap](design/aaplugin-boundaries.md#ctx-gaps) |
+| What runs locally and in CI? | [Root scripts](design/workspace-and-delivery.md#ctx-scripts) | [Repeated-build comparison](design/workspace-and-delivery.md#ctx-ci) |
+| How does a release retry work? | [Branches, tag and dry run](design/workspace-and-delivery.md#ctx-release) | [Context acceptance](../package-context/manual/build-and-acceptance.md#ctx-host-sessions) |
+| How do I add a product? | [Onboarding steps](manual/adding-a-package.md#ctx-onboarding) | [Publication boundary](#ctx-expansion) |
+| What must contributors check? | [Development standards](../development-standards/domain.md#ctx-standards) | [Git safety](../development-standards/manual/coding-and-comments.md#ctx-git-safety) |
+| How does the Context product work? | [Runtime and maintenance](../package-context/domain.md#ctx-tasks) | [Platform delivery](../package-context/design/packaging.md#ctx-roles) |
 
-Formal knowledge is organized as flat peer Domains: `package-<directory-name>` for each existing product, plus
-`engineering` and `development-standards`. Keep each Domain's required `domain.md` and optional `design/`, `manual/`,
-`reflections/` directories. Do not insert a `context/packages/<name>/` level: the Context grammar does not allow it.
+Use flat peer Domains. Put each product's implementation and delivery decisions in `package-<directory-name>`.
+Put shared tooling in `engineering` and contributor obligations in `development-standards`. Each Domain has a
+`domain.md` and may have populated `design/`, `manual/` and `reflections/` directories.
+An extra `context/packages/<name>/` layer fails [placement checks](../package-context/design/document-grammar.md#ctx-placement).
+Reserve `requires` for essential reading and `related` for optional context.
 
-Put a fact in shared engineering when it describes root-owned tooling, infrastructure or an AAPlugin integration
-boundary applicable across packages. Put it in a package Domain when it describes that product's implementation or
-delivery choices. Use `related` for optional shared context; use `requires` only for genuine reading prerequisites.
-
+<a id="ctx-expansion"></a>
 ## Current expansion boundary
 
 Workspace discovery and several root commands already cover `packages/*`. The current CI byte comparison and release

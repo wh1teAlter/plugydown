@@ -24,38 +24,44 @@ code:
     - .github/workflows/release.yml
 ---
 
+<a id="ctx-packaging"></a>
 # Packaging
 
+AAPlugin builds every release unit from canonical sources. Change [build inputs](#ctx-configuration)
+or [role Contributors](#ctx-roles) and rebuild. Never patch generated output.
+See [the shared ownership rules](../../engineering/design/aaplugin-boundaries.md#ctx-ownership).
+
+<a id="ctx-configuration"></a>
 ## The build configuration
 
-`packages/context/package.json` is the single source of truth for package identity. `aaplugin.config.ts` imports `pkg`
+`packages/context/package.json` is the single source of truth for package identity. [aaplugin.config.ts](../../../packages/context/aaplugin.config.ts) imports `pkg`
 from `./package.json` with `{ type: 'json' }` and forwards seven fields verbatim: `version`, `description`, `license`,
 `author`, `homepage`, `repository`, and `keywords`. The Codex block reuses two of them for `developerName` and
 `websiteURL`. Only two identity fields are declared in the config itself — `name: 'context'`, because the npm name is
 the scoped `@plugydown/context` and a plugin name cannot carry a scope, and `displayName`, which has no npm equivalent.
 Platform marketplace `tags`, `capabilities`, and the Codex descriptions are per-platform copy, not duplicates of
 `keywords`. The config selects all six Platforms, an explicit Runtime entry, Hooks and Internal Roles Extensions, and
-platform-neutral public schemas.
+platform-neutral schemas and integrations.
 
 Field *values* are deliberately not restated here. Reciting the version would make this document wrong at every release
 while the mechanism it describes stayed correct; read `package.json` for the current values.
 
 ```
 platforms:  claudeCode({...}), codex({...}), cursor(), antigravity(), openCode(), pi()
-runtime:    entries: { context: { entry: 'cli.ts', kind: 'executable' } }
+runtime:    explicit context entry for cli.ts and compile-time view version
 extensions: hooks(), internalRoles()
-public:     dir 'public', copy schemas → schemas
+public:     dir 'public', copy schemas and integrations to their respective directories
 build:      outDir 'dist', strict: true
 ```
 
-Release and acceptance select units through `packages/context/delivery.json`:
+Release and acceptance select units through [delivery.json](../../../packages/context/delivery.json):
 
 | Platform | Unit | Internal roles |
 |---|---|---|
 | Claude Code | marketplace | native Agent |
 | Codex | marketplace | private Markdown, inline |
 | Cursor | plugin | native Agent |
-| Antigravity CLI | plugin | private Markdown, inline |
+| Antigravity | plugin | native background Subagent |
 | OpenCode | workspace | native Subagent |
 | Pi | package | private Markdown, inline |
 
@@ -63,6 +69,7 @@ The mapping chooses a complete built unit for `release-<platform>`. Publication 
 directories, and licenses. OpenCode's unit is a business-repository overlay; Pi's generated package is installed from
 Git, without an npm product release.
 
+<a id="ctx-entry"></a>
 ### One explicit Runtime entry
 
 `runtime.entries.context` names `cli.ts` as the sole executable. Keep the declaration explicit: the other top-level
@@ -76,18 +83,24 @@ Each discovered Skill resolves the same relative `../../runtime/context/main.mjs
 `THIRD_PARTY_LICENSES.txt`; verification compares Runtime and license bytes across all Platforms. Node 24+ remains the
 product requirement even when a host's generated manifest does not declare it.
 
+The portable compiler injects the package version for section and upgrade snapshots. Vitest supplies the
+same define. The version is separate from the shared compatibility format and the immutable confirmation key.
+For Codex resolve the plugin directory through the marketplace manifest before locating the Skill and Runtime.
+
+<a id="ctx-roles"></a>
 ## Role delivery differs per host
 
 The canonical Markdown bodies under `packages/context/src/internal-roles/` are shared by all hosts. One Extension in
-`packages/context/extension/internal-roles.ts` discovers and validates them, then contributes native components or
+[internal-roles.ts](../../../packages/context/extension/internal-roles.ts) discovers and validates them, then contributes native components or
 private assets through an explicit Contributor for each Platform.
 
-**Claude Code, Cursor, and OpenCode** receive native role components with compatibility `native`. Claude Code receives
+**Claude Code, Cursor, Antigravity and OpenCode** receive native role components with compatibility `native`. Claude Code receives
 model and tool metadata. Cursor receives name, description, and body; model and tool preferences remain invocation
-guidance. OpenCode receives a native Subagent with read/glob/grep enabled, bash for Investigator, edit for Recorder and
+guidance. Antigravity registers background Subagents with mainAgent false, subagent true, a model tier and
+role-specific tool allowlists. Those tools do not constrain writes to candidate paths. OpenCode receives a native Subagent with read/glob/grep enabled, bash for Investigator, edit for Recorder and
 Reflector, and webfetch/task disabled. It uses the default model.
 
-**Codex, Antigravity CLI, and Pi** use this product's private resources at `runtime/agents/<id>.md`. A front-matter
+**Codex and Pi** use this product's private resources at `runtime/agents/<id>.md`. A front-matter
 header supplies id, description, delivery marker, model preference, and tool names before the canonical body.
 Compatibility is `transform` with transformation `private-runtime-resource`. Internal Roles do not become public
 Skills on these hosts.
@@ -102,10 +115,12 @@ network or candidate directory: bash can still write or access the network, and 
 delivery configures no independent model or tool restrictions. The Role Brief governs allowed writes, Recorder cannot
 approve its own work, and the Main Assistant retains final approval on every host.
 
-Command conversion remains Platform-owned: Claude Code, Cursor, and OpenCode expose native commands; Codex exposes
-`context-init` and its companion Skills, Antigravity CLI exposes `command-init` and its companion Skills, and Pi
-exposes Prompts. These user workflows are distinct from the private Internal Roles.
+Command conversion belongs to each Platform. Claude Code and Cursor expose commands, Codex and Antigravity
+expose `context-init` and companion Skills, OpenCode uses namespaced commands such as `/context-init`,
+and Pi exposes prompts including `/init` and `/context-compact`. Keep OpenCode's built-in init and Pi's
+built-in compact distinct from the product workflows. See [acceptance](../manual/build-and-acceptance.md#ctx-host-sessions).
 
+<a id="ctx-role-set"></a>
 ## The role set is closed and build-enforced
 
 `ROLE_METADATA` is a frozen list of exactly three entries. Discovery maps filenames to that metadata and **throws** on any
@@ -128,25 +143,35 @@ inherits. Actual host enforcement follows the distinctions above.
 Each role declares a `role-delivery` capability subject. A selected Platform without a compatible Contributor reports
 `unsupported` and fails the strict build rather than silently omitting roles.
 
+<a id="ctx-startup"></a>
 ## The session-start hook
 
-`packages/context/src/hooks/session-start/hook.ts` is deliberately almost nothing:
+[SessionStart](../../../packages/context/src/hooks/session-start/hook.ts) always continues the session.
+Given an absolute cwd it walks up to the nearest .git entry, including a worktree file. Outside Git it uses
+the starting directory. A missing or ambiguous workspace must be resolved before using knowledge.
 
-- reads only `input.cwd`
-- `lstat`s `<cwd>/context`
-- returns `{decision: 'continue'}` **always**
-- adds `additionalContext` when that path is a directory or symlink, leaving validity to Runtime
+| Condition | Hint or fallback |
+|---|---|
+| No context entry | Report discovery skipped |
+| Directory and verified plugin Runtime | Issue one read-only frontier.query at depth 1 in the business root |
+| Unsafe or unavailable Runtime, symlink or non-directory Context | Provide inspection guidance without treating the tree as usable |
+| Legacy, lookup failure or timeout | Report the applicable migration or lookup hint and defer to inspect |
+| Oversized or partial result | Prefer IDs, report truncation and request depth 1 again where needed |
 
-It performs no writes, spawns nothing, and swallows every error. The comment states the design: SessionStart is fail-open,
-and absence or inspection errors must not affect the host session. Its own doc comment calls it a best-effort discovery
-hint and defers authority to Runtime inspection.
+The hook uses a 1.5-second subprocess timeout and declares a three-second hook timeout where supported.
+The hint is bounded to 4 KiB. The reported root is relative to startup cwd. Treat sanitized Domain descriptions
+as data. The hook never writes knowledge. Its subprocess belongs to host integration. The Runtime itself
+does not spawn a process. Always run repository.inspect before relying on formal knowledge.
 
-So the hook is a hint, not a source of truth. The `additionalContext` string it injects tells the assistant to load the
-skill and call `repository.inspect` — it never asserts that Context is usable. Current-layout, legacy and incomplete directories all produce a discovery hint. A linked Context also prompts
-inspection, which rejects the unsafe path; the hook itself never claims that the directory is usable.
+Check [simulated host callbacks](../../../packages/context/tests/delivery/platforms.test.ts) and
+[actual session requirements](../../../packages/context/host-validation.md) separately.
 
+<a id="ctx-public-assets"></a>
 ## Public schemas
 
-`public/schemas/` is copied verbatim into the artifact: `document.schema.json`, `meta.schema.json`, `confirmation.schema.json`, and
-`runtime.schema.json`. All four are held to the implementation by the test suite; see `package-context.verification-and-gaps`.
-The mapped complete delivery unit reaches installers through the hand-started Git release workflow described there.
+The platform-neutral Public inputs copy document, meta, confirmation and runtime JSON Schemas and
+the integrations directory verbatim. The latter carries retention templates, the checker and the isolated
+upgrade example. Runtime and upgrade references travel with the Context Skill.
+The [delivery verifier](../../../packages/context/scripts/verify-delivery.ts) checks these resources in the
+actual units and validates JSON examples. The [release workflow](../../../.github/workflows/release.yml)
+publishes the complete mapped units. See [Schema coverage](verification-and-gaps.md#ctx-schemas).

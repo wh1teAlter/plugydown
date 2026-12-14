@@ -39,7 +39,7 @@ export default defineConfig({
         defaultPrompt: [
           'Use Plugydown Context to understand this repository before making changes.',
           'Initialize Plugydown Context for this repository.',
-          'Update Plugydown Context after this engineering task.',
+          'Preview an upgrade to the recommended Context architecture without writing.',
         ],
       },
       marketplace: {
@@ -56,13 +56,15 @@ export default defineConfig({
       suggestedPrompts: [
         'Use Plugydown Context to understand this repository before making changes.',
         'Initialize Plugydown Context for this repository.',
-        'Update Plugydown Context after this engineering task.',
+        'Preview an upgrade to the recommended Context architecture without writing.',
       ],
     }),
     openCode(),
     pi(),
   ],
   runtime: {
+    // 构建时注入版本，章节快照不依赖宿主目录布局。
+    compile: { transform: { define: { __CONTEXT_VIEW_VERSION__: JSON.stringify(pkg.version) } } },
     entries: {
       // 显式声明唯一可执行入口，其他 Runtime 顶层文件均为辅助模块。
       // agents 名称保留给 Extension 的调用索引与私有角色资源。

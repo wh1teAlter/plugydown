@@ -15,8 +15,13 @@ code:
     - packages/context/src/runtime/protocol.ts
 ---
 
+<a id="ctx-budgets"></a>
 # Budgets and cursors
 
+The top-level budget limits a single paged response. Inspect [how a full item fits](#ctx-whole-items)
+before raising a limit. Use [body pagination](#ctx-body-pages) for normalized whole-Document reads.
+
+<a id="ctx-limits"></a>
 ## Two ceilings
 
 | Limit | Default | Maximum |
@@ -26,7 +31,7 @@ code:
 | `estimatedTokens` | 32000 | 128000 |
 
 A caller may lower any field; a value above `MAX_BUDGET` is `BUDGET_INVALID`. Omitted fields fall back to the default,
-so a partial budget object is legal. `DEFAULT_BUDGET` and `MAX_BUDGET` live in `packages/context/src/runtime/protocol.ts`.
+so a partial budget object is legal. `DEFAULT_BUDGET` and `MAX_BUDGET` live in [protocol.ts](../../../packages/context/src/runtime/protocol.ts).
 
 Bytes are measured on the exact serialized response — `Buffer.byteLength(stableJson(response))` — not on an estimate of
 the payload. `responseFits` builds the full candidate response, including the cursor it would emit, before deciding.
@@ -35,20 +40,29 @@ That is why a budget can be too small for a response that carries no items at al
 `estimateTokens` is a `bytes/3` heuristic (`Math.ceil(byteLength(compactJson(value)) / 3)`), not a tokenizer. Treat the
 token ceiling as a coarse guard, not as a promise about any specific model's accounting.
 
+<a id="ctx-whole-items"></a>
 ## Items are never truncated
 
-`paginate` adds one whole item at a time and stops before the first item that would not fit. If the *first* item does
-not fit, it does not shrink the item — it fails:
+The paginator charges complete result items, metadata and any continuation token together.
+Directories, selected sections, outgoing links and upgrade plans all use this rule.
 
-- `RESULT_ITEM_TOO_LARGE` when the item plus its envelope exceeds `MAX_BUDGET`. Nothing the caller can do with `budget`
-  will help; the data itself is too big for the protocol.
-- `BUDGET_TOO_SMALL` when it fits `MAX_BUDGET` but not the caller's budget. Raising the budget will help.
+| What fits? | Result | Safe next request |
+|---|---|---|
+| All remaining items, including a valid empty list | success | Stop for this selection |
+| One or more items with a cursor | incomplete | Continue the unchanged query from the returned offset |
+| The first item only under a larger legal budget | BUDGET_TOO_SMALL | Use the diagnostic's byte and estimated token costs and restart with sufficient budget |
+| One item exceeds the hard maximum | RESULT_ITEM_TOO_LARGE | Choose a smaller complete unit or an alternative projection |
 
-Distinguishing these two is the point. A caller that collapses them will retry forever on the first.
+[Section pages](../../../packages/context/src/runtime/sections.ts) never cut a section to make progress.
+For a large parent read direct content, then select children from the outline. For an oversized leaf use
+[frontier body chunks](#ctx-body-pages) and keep their coordinate system separate. Failure has no continuation.
+A tiny budget may be smaller than the error response itself. See [the tests](../../../packages/context/tests/runtime/sections.test.ts).
 
+<a id="ctx-body-pages"></a>
 ## Bodies chunk separately
 
-Document bodies are the one thing that *is* split, because a single body can legitimately exceed a page.
+Only the normalized depth 3 body in `frontier.query` can split across pages.
+For offsets in raw Markdown see [text normalization](determinism.md#ctx-normalization).
 `fitBodyChunk` precomputes every UTF-8 byte boundary by iterating code points, then binary-searches for the largest
 boundary whose response still fits. Consequences:
 
@@ -61,6 +75,7 @@ boundary whose response still fits. Consequences:
 In `frontier.query`, metadata pagination deliberately stops at the first item that has a body (`queries.ts`), so a page
 is either a run of metadata or exactly one body chunk. That keeps the two mechanisms from interleaving.
 
+<a id="ctx-cursor"></a>
 ## Cursor integrity and snapshot binding
 
 A cursor is base64url of a compact JSON payload containing:
@@ -79,13 +94,11 @@ authorization mechanism. Decoding enforces, in order:
 3. `timingSafeEqual` against the recomputed hash
 4. field-by-field equality of format, capability, input, context, and state fingerprints
 
-Steps 1–2 fail as `CURSOR_INVALID` (malformed or tampered). Steps 3–4 fail as `CURSOR_STALE` (well-formed but no longer
-matching this query or this repository state). These are genuinely different situations: `CURSOR_INVALID` means the
-caller's cursor handling is broken, `CURSOR_STALE` means the world moved and the query must be reissued from the start.
+Malformed encodings and invalid offsets yield `CURSOR_INVALID`. Integrity or snapshot mismatches yield
+`CURSOR_STALE`. Correct malformed input or restart the query on a fresh snapshot. An unkeyed hash cannot
+distinguish accidental corruption from hostile modification.
 
-Because `contextFingerprint` and `stateFingerprint` are bound in, a cursor cannot survive an edit to `context/`, a
-change in the capability-owned state or underlying evidence. There is no way to page through a tree that is
-being modified underneath you and get a coherent result — the second page simply refuses.
-
-`inputFingerprint` is `sha256(compactJson(input))`, so changing any selector invalidates the cursor too. Continuing a
-cursor with a modified input is not "refining a query"; it is an error.
+The input fingerprint hashes the compact parsed input. Each capability binds its own state in addition to the
+Context tree. Section and upgrade cursors also cover the plugin version, resolved budget, metadata and result
+stream. Keep all parameters fixed across pages. If the Document or release changes, discard old temporary
+addresses and refresh the directory. A stale upgrade plan needs a fresh review.

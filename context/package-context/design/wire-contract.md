@@ -19,8 +19,14 @@ code:
     - packages/context/public/schemas/runtime.schema.json
 ---
 
+<a id="ctx-wire"></a>
 # Wire contract
 
+A request goes through [CLI transport](../../../packages/context/src/runtime/cli.ts), the
+[closed parser](../../../packages/context/src/runtime/protocol.ts) and [dispatch](../../../packages/context/src/runtime/handler.ts).
+Check wire shapes against [the public Schema](../../../packages/context/public/schemas/runtime.schema.json).
+
+<a id="ctx-envelopes"></a>
 ## Two envelopes, not one
 
 A successful process emits a **Runtime response**:
@@ -45,36 +51,38 @@ The consequence is a boundary that is easy to get wrong: a caller that treats "p
 failed" as the same condition will report a malformed request as a knowledge failure. The prose contract in
 `packages/context/src/skills/context/references/runtime.md` tells hosts to check both.
 
+<a id="ctx-capabilities"></a>
 ## The closed capability set
 
-Seven read capabilities plus one write capability. The list in `protocol.ts` is the single source of truth:
+Use protocol `plugydown.context.runtime` and format 1 on every request and product response.
+[protocol.ts](../../../packages/context/src/runtime/protocol.ts) defines READ_CAPABILITIES and transaction.
+The wire, metadata, locks, runs and cursors share a format. A plugin release is separate. Unknown or missing
+formats and historical /v1 requests fail. Transport failures use a separate label and the same format.
 
-| Capability | Action | Input |
+| Capability | Input | Paged |
 |---|---|---|
-| `repository.inspect` | — | optional `selectedDocumentIds` OR `migration: true` |
-| `frontier.query` | — | `depth: 1\|2\|3`, optional `selectors`, optional `requiresClosure` |
-| `graph.validate` | — | exactly `{}` |
-| `confirmation.check` | — | optional `scope`, `explain` |
-| `delta.compute` | — | `gitEvidencePath`, `scope` |
-| `growth.measure` | — | exactly `{}` |
-| `feedback.match` | — | four non-empty strings |
-| `transaction` | required `begin`\|`validate`\|`commit`\|`resume` | action-owned |
+| repository.inspect | Empty, selectedDocumentIds, migration=true or standalone capabilities=true | Yes |
+| frontier.query | depth 1, 2 or 3, optional selectors and requiresClosure at eligible depths | Yes |
+| document.outline | documentId and optional snapshotFingerprint | Yes |
+| section.read, section.references | documentId, anchors and/or sectionIds, optional mode. A snapshotFingerprint is required for sectionIds | Yes |
+| upgrade.preview | repository, domains or documents scope, optional externalPaths. Compare a run with snapshotFingerprint, runId and optional decisions | Yes |
+| graph.validate, confirmation.retention | Empty object | No |
+| confirmation.check | Optional scope and explain | Yes |
+| delta.compute | gitEvidencePath and scope | Yes |
+| growth.measure | Empty object | Yes |
+| feedback.match | context, observedBehavior, outcomeOrCorrection and reuseBoundary | Yes |
+| transaction | Action-owned input for begin, validate, commit or resume | No |
 
-Begin accepts Update-only confirmedDocumentIds and Migrate-only migrationStrategy. Resume accepts optional disposition,
-continue or abandon. Validate and commit accept only their required fields. The frozen manifest prevents changing a
-run's scope, mode or evidence between phases.
+Only transaction requires and accepts an action. Only paged reads accept top-level budget and cursor.
+Unsupported fields fail rather than silently truncating an atomic result. Use
+[opt-in negotiation](../manual/capability-invocation.md#ctx-negotiate) before issuing extension requests.
+The codePaths selector and scope.paths share the sourcePattern grammar.
 
-Every request and Runtime response requires protocol `plugydown.context.runtime` and format: 1. Transport errors use
-the same format under their separate fixed transport label. Unknown format, missing format or old `/v1` requests fail;
-there is no silent semantic fallback. The compatibility generation is shared with metadata, locks, runs and cursors,
-while package release versions remain separate.
+Begin accepts Update-only confirmedDocumentIds and Migrate-only migrationStrategy. Resume allows disposition
+continue or abandon. Validate and commit accept only their required fields. Authorization, mode and evidence
+remain frozen through the run.
 
-`frontier.query` `selectors.codePaths` uses the same `sourcePattern` language as `scope.paths`.
-
-`action` is required for `transaction` and forbidden for everything else. `budget` and `cursor` are accepted only by the
-six paged capabilities; `graph.validate` and `transaction` reject them with `REQUEST_FIELD_INVALID`. That rejection is
-deliberate: those two produce a whole-or-nothing answer, so a partial page would be a lie.
-
+<a id="ctx-statuses"></a>
 ## Statuses and legality by construction
 
 `RuntimeStatus` is `success | no_change | dry_run | incomplete | failed`. `no_change` and `dry_run` are transaction-only;
@@ -91,8 +99,10 @@ For transactions the same discipline is applied by types instead of runtime chec
 discriminated union in which each variant carries exactly the fields its outcome permits, and `TRANSACTION_SHAPES` maps
 each outcome name to its one legal status plus derived fields such as `nextAction` and `manualRecoveryRequired`. A
 caller therefore cannot receive, say, `committed` without `contextFingerprint`, because there is no way to construct it.
-The full outcome table is documented in `package-context.outcomes-and-recovery`.
+The retention branch selects retention_review when ready. See the
+[outcome table](outcomes-and-recovery.md#ctx-outcomes).
 
+<a id="ctx-failures"></a>
 ## Failures are values
 
 `RuntimeFault` (in `protocol.ts`) is the product-level failure carrier: a code, a message, and an optional repository
@@ -101,6 +111,7 @@ rethrown, and `cli.ts` reports it as the transport failure `TRANSPORT_INVALID` w
 leaked. (`failureResponse` in `protocol.ts` still has an `INTERNAL_ERROR` branch for such errors, but `handleRequest` never
 routes one to it.) This split is the reason an unexpected bug cannot masquerade as a well-understood domain failure.
 
+<a id="ctx-diagnostics"></a>
 ## Diagnostics are sanitized, bounded, and ordered
 
 `sortDiagnostics` is not cosmetic. It:
@@ -116,24 +127,26 @@ The path filter is intentionally duplicated from `repository.ts` rather than sha
 `protocol.ts` and sharing would create an import cycle. The comment in the source states the rule: this final wire
 filter must never be the weaker of the two. Anyone editing one must edit the other.
 
+<a id="ctx-identifiers"></a>
 ## Identifier grammar on the wire
 
 Domain ids match `^[a-z0-9]+(-[a-z0-9]+)*$`; Document ids are dot-separated runs of that same shape. Fingerprints must
 be 64 lowercase hex characters. `runId` must be a v4 UUID — the Runtime rejects any id it did not generate the shape of.
 These are checked at parse time, so downstream code never handles a malformed identifier.
 
+<a id="ctx-commands"></a>
 ## Commands and evidence vocabulary
 
-Transaction commands are init, update, prune and migrate. Init/Prune/Migrate require Deep; Init/Migrate require repository
-scope. Migrate requires explicit migrationStrategy, forbids confirmedDocumentIds and returns migration_staged with
+Transaction commands are init, update, prune, migrate and compact. Only Update can be Light.
+Init, Migrate and Compact require repository scope. Compact requires [central authorization](meta-ledger.md#ctx-retention). Migrate requires explicit migrationStrategy, forbids confirmedDocumentIds and returns migration_staged with
 nextAction validate. The new layout has no Repair command.
 
 All commands accept an empty evidencePaths array. Normal transactions still bind every candidate Document's declared
 source evidence. Migration binds historical conversion and only any sources explicitly supplied as evidencePaths; it
-does not certify current source semantics. See `package-context.migration-and-confirmation`.
+does not certify current source semantics. See [legacy conversion](../manual/migration-and-confirmation.md#ctx-legacy).
 
-Keep evidence meanings distinct: raw Git bytes collected in a workflow-owned leaf; source declarations in code.paths and
-evidencePaths; and the prose Evidence section of a Role Brief. taskEvidence is no longer an API field. A transaction
+Separate the raw [Git evidence](git-evidence.md#ctx-evidence-files), the source basis in code.paths and
+evidencePaths, and the Evidence section in a Role Brief. taskEvidence is no longer an API field. A transaction
 candidate is a complete staged tree; a growth candidate is a suggestion with no write authority.
 
 Request parsing checks the top-level closed field set before protocol/format, so an unknown or missing field can precede

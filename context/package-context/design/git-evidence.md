@@ -15,8 +15,14 @@ code:
     - packages/context/src/skills/context/references/runtime.md
 ---
 
+<a id="ctx-git"></a>
 # Git evidence
 
+Collect Git facts outside the Runtime. Follow the [collection procedure](../manual/capability-invocation.md#ctx-git-evidence)
+and check [freshness](#ctx-freshness) before use. The [repository reader](../../../packages/context/src/runtime/repository.ts)
+treats malformed or incomplete evidence as a product error.
+
+<a id="ctx-collector"></a>
 ## The split
 
 The Runtime never executes Git. It never spawns any process at all. The host shell collects raw Git bytes into one
@@ -32,6 +38,7 @@ timely and honest collection remains the host's responsibility.
 `readGitEvidence` does require `.git` to exist in the root as either a directory or a file — the file form covers
 worktrees and submodules. Absence is `GIT_REPOSITORY_REQUIRED`.
 
+<a id="ctx-evidence-files"></a>
 ## The accepted directory
 
 Exactly one leaf directly under `.scratch/evidence/`, named in lowercase kebab-case:
@@ -51,9 +58,10 @@ is `GIT_EVIDENCE_UNKNOWN_FILE` — extra files are refused rather than ignored, 
 cannot be silently consumed.
 
 The host commands that produce these bytes are documented in
-`packages/context/src/skills/context/references/runtime.md`. The two `.bin` files are NUL-delimited and must not be
+[the installed Runtime reference](../../../packages/context/src/skills/context/references/runtime.md). The two `.bin` files are NUL-delimited and must not be
 decoded, line-split, trimmed, or rewritten by the host.
 
+<a id="ctx-parsing"></a>
 ## Strict parsing
 
 **`head.txt`** must match `^[0-9a-f]{40}(?:[0-9a-f]{24})?\n$` — a full lowercase SHA-1 or SHA-256 revision plus exactly
@@ -62,8 +70,8 @@ are refused because a prefix is not a stable identity.
 
 **`mid-operation.json`** must be exactly `{"active":false}` or `{"active":true,"kind":K}` where K is one of `merge`,
 `rebase`, `cherry-pick`, `revert`, `bisect`. The key set is compared exactly, so `{"active":false,"kind":"merge"}` is
-`GIT_MID_OPERATION_INVALID`. A leading BOM is stripped. Migrate refuses an active operation. Delta exposes gitMidOperation for the host; it does not derive a Light
-eligibility flag. Ordinary Update never advances a repository baseline.
+`GIT_MID_OPERATION_INVALID`. A leading BOM is stripped. Migrate and Compact refuse an active operation.
+Delta exposes gitMidOperation for the host without deriving Light eligibility. Ordinary Update never advances a repository baseline.
 
 **`status.bin`** is porcelain v2, NUL-delimited, and must end with a NUL. Parsing recognizes only:
 
@@ -75,7 +83,7 @@ eligibility flag. Ordinary Update never advances a repository baseline.
   `git status --porcelain=v2 --branch -z --untracked-files=all`.
 - `1 XY …` ordinary, where the change kind comes from X unless X is `.`, in which case Y
 - `2 XY …` rename or copy, which consumes the *following* record as the previous path; a missing or empty one is an error
-- `u …` unmerged, recorded as modified and setting `hasUnmergedPaths`; Migrate rejects this flag even when the supplied mid-operation flag is false
+- `u …` unmerged, recorded as modified and setting `hasUnmergedPaths`; Migrate and Compact reject this flag even if the supplied mid-operation flag is false
 
 Exactly one `branch.oid` and one `branch.head` are required. Any unrecognized record is a hard failure — the parser has
 no tolerant fallback, so a Git version emitting something new fails loudly instead of silently under-reporting changes.
@@ -91,6 +99,7 @@ object ID first if desired. Runtime validates the descriptor and bytes; it does 
 Every path from either file passes back through `assertSafeRelativePath`, so Git cannot introduce a path the rest of the
 Runtime would refuse.
 
+<a id="ctx-freshness"></a>
 ## Cross-checks and output
 
 `status.bin`'s `branch.oid` must equal `head.txt` (`GIT_STATUS_HEAD_MISMATCH`). This catches the common collection bug of
@@ -107,3 +116,6 @@ commit reachability, rebase and squash.
 
 Recheck HEAD and Git operation state after collecting the leaf and before using it. The Runtime can detect replacement
 of evidence bytes, but it cannot detect an unreported checkout merely by rereading an unchanged evidence file.
+
+For a snapshot conflict, [follow the transaction outcome](outcomes-and-recovery.md#ctx-outcomes).
+Compact additionally requires a clean checkout and an authorized single coordinator. A branch name cannot prove this.

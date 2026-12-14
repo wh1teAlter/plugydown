@@ -24,11 +24,13 @@ code:
     - packages/context/src/commands/migrate.md
 ---
 
+<a id="ctx-authority"></a>
 # Enforcement boundary
 
 Runtime safety and host workflow authority are separate. Read the enforced checks together with the prose obligations;
 neither a source fingerprint nor a successful request proves that a semantic review actually happened.
 
+<a id="ctx-enforced"></a>
 ## Mechanically enforced
 
 The Runtime will refuse, or fail, if any of these is violated:
@@ -45,15 +47,20 @@ The Runtime will refuse, or fail, if any of these is violated:
 - Git evidence directory shape and strict byte-level parsing
 - transaction ordering: `begin` → `validate` → `commit`, with phase preconditions
 - single-writer exclusion via atomic `mkdir`
-- **approval bound to both fingerprints**, and invalidation of approval on any post-validation change
+- **approval bound to both fingerprints**, with a fresh comparison of both inputs before switching directories
 - scope authorization over Documents, including `CANDIDATE_SCOPE_VIOLATION`
 - prune source-coverage preservation (`PRUNE_COVERAGE_LOST`)
 - post-commit re-verification of the committed tree against the approved fingerprint
-- `init`, `prune` and `migrate` must be `deep`; Init requires absent Context and repository scope; Prune requires ready sources
+- Init, Prune, Migrate and Compact require Deep. Init requires absent Context and repository scope. Prune requires ready sources
+- Compact requires a clean repository snapshot and a frozen retention plan with verified survival facts
 - Migrate qualification, repository scope, explicit strategy, exact Markdown preservation and retained baselines
 - immutable record ownership and revalidation of new records against complete candidate source evidence
-- output budgets, the never-truncate rule, and cursor integrity
+- complete items and cursor integrity on budgeted reads, with an explicit chunk protocol for normalized bodies
 
+[Upgrade preview](capabilities.md#ctx-preview) reports link and mapping errors. The caller must check its summary
+and all pages. General transaction validation does not implicitly run this optional check.
+
+<a id="ctx-host-duties"></a>
 ## Convention only
 
 Nothing in the Runtime checks any of these:
@@ -66,7 +73,7 @@ Nothing in the Runtime checks any of these:
 - **That an explicitly confirmed Document was actually reviewed.** `confirmedDocumentIds` is the caller's statement. The Runtime
   proves only that each id names a Document inside the authorized scope, and it never infers the list.
 - **Light versus Deep for Update.** Runtime parses and freezes mode but does not decide semantic review depth. Delta
-  provides scoped facts; the host chooses Light or Deep. Deep-only gates for Init/Prune/Migrate are separate.
+  provides scoped facts; the host chooses Light or Deep. The other commands have separate Deep requirements.
 - **The reading ladder.** L0 → L1 → L2 → L3 is prescribed by `SKILL.md`; nothing stops a caller opening at depth 3.
 - **`.scratch/investigations/` in its entirety.** Zero Runtime representation: no constant, no validation, no cleanup.
 - **Investigation identity-hash derivation.** Prose only. (The Feedback equivalent *is* enforced.)
@@ -75,21 +82,23 @@ Nothing in the Runtime checks any of these:
 - **Prune semantic accountability** — that every removed fact has a named survival location. Only mechanical source
   coverage is checked.
 
+<a id="ctx-checks"></a>
 ## Where the shipped prose and tests hold the line
 
-Three places could give false confidence if they stopped saying what is true:
+Cross-check the shipped workflow against the following sources.
 
-1. The Update command assigns semantic mode and actual review to the host. confirmedDocumentIds permits new records
+1. The [Update command](../../../packages/context/src/commands/update.md) assigns semantic mode and actual review to the host. The confirmedDocumentIds field permits new records
    without an edit, but listing an ID does not prove anyone read its sources.
 2. The README and Skill specify scratch identity hashes, not whole-file hashes. Invocation and recovery prose must
    preserve that ownership boundary rather than describing temporary files as shared product state.
 3. Four published Schemas describe Document, metadata/legacy ledger, confirmation and Runtime wire contracts. The
-   strict Ajv checks in tests/runtime/fixture.ts validate produced responses, accepted requests and committed current
+   strict Ajv checks in [the fixture](../../../packages/context/tests/runtime/fixture.ts) validate produced responses, accepted requests and committed current
    metadata/front matter/confirmation shapes. Tests in confirmation.test.ts and migration.test.ts exercise canonical
    identities and legacy conversion. The check is only as wide as the shapes exercised by tests.
 4. A successful confirmation.check is a successful computation, not a CI verdict. The repository selects its explicit
    policy; malformed sources or records cannot be hidden by accepting status alone.
 
+<a id="ctx-rationale"></a>
 ## Why the split is acceptable
 
 Recording this is not an argument that the prose half should be mechanized. The actors here are language models reading
@@ -102,7 +111,10 @@ The failure mode to guard against is not the split itself but describing the spl
 Light mode is gated when it is advisory, or that a review is required when it is requested. That converts a known,
 manageable limitation into an unknown one.
 
+<a id="ctx-update-mode"></a>
 ## Update mode
 
-Update accepts either mode; the shipped command explicitly assigns the choice to the host. Do not infer an additional
-Runtime gate from the presence of the mode field in its manifest.
+Choose [Light or Deep](delta-and-light.md#ctx-review-depth) from task intent and cross-domain uncertainty.
+During an upgrade, Main must reject unresolved mappings, missing evidence and changed scope before approving.
+Only the dedicated [Compact workflow](meta-ledger.md#ctx-retention) permits mechanical retention approval
+without a semantic author. It cannot approve new knowledge.

@@ -1,7 +1,7 @@
 {
   "name": "@plugydown/context",
   "type": "module",
-  "version": "0.9.3",
+  "version": "0.10.0",
   "private": true,
   "description": "Persistent repository knowledge and engineering workflows.",
   "author": {
@@ -26,9 +26,12 @@
     "inspect": "aaplugin inspect --json",
     "verify:delivery": "node scripts/verify-delivery.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "bench:sections": "node dist/codex/marketplace/plugins/context/integrations/sections-demo.mjs"
   },
   "dependencies": {
+    "mdast-util-from-markdown": "catalog:",
+    "mdast-util-to-string": "catalog:",
     "yaml": "catalog:"
   },
   "devDependencies": {
@@ -40,6 +43,7 @@
     "@aaplugin/platform-cursor": "catalog:",
     "@aaplugin/platform-opencode": "catalog:",
     "@aaplugin/platform-pi": "catalog:",
+    "@types/mdast": "catalog:",
     "@types/node": "catalog:",
     "ajv": "catalog:",
     "typescript": "catalog:",

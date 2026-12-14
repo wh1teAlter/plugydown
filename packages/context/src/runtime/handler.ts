@@ -2,7 +2,9 @@ import type { RuntimeRequest, RuntimeResponse } from './protocol.js'
 import { deltaCompute } from './delta.js'
 import { failureResponse, parseRequest, requestCapability, RuntimeFault } from './protocol.js'
 import { confirmationCheck, confirmationRetention, feedbackMatch, frontierQuery, graphValidate, growthMeasure, repositoryInspect } from './queries.js'
+import { sectionQuery } from './sections.js'
 import { transaction } from './transaction.js'
+import { upgradePreview } from './upgrade.js'
 
 /** 将已通过协议校验的请求分派到对应的只读能力或事务入口。 */
 async function dispatch(root: string, request: RuntimeRequest): Promise<RuntimeResponse> {
@@ -10,6 +12,10 @@ async function dispatch(root: string, request: RuntimeRequest): Promise<RuntimeR
     case 'confirmation.check': return confirmationCheck(root, request)
     case 'confirmation.retention': return confirmationRetention(root)
     case 'repository.inspect': return repositoryInspect(root, request)
+    case 'document.outline':
+    case 'section.read':
+    case 'section.references': return sectionQuery(root, request)
+    case 'upgrade.preview': return upgradePreview(root, request)
     case 'frontier.query': return frontierQuery(root, request)
     case 'graph.validate': return graphValidate(root)
     case 'delta.compute': return deltaCompute(root, request)

@@ -33,6 +33,9 @@ catalogs:
     '@antfu/eslint-config':
       specifier: 9.3.0
       version: 9.3.0
+    '@types/mdast':
+      specifier: 4.0.4
+      version: 4.0.4
     '@types/node':
       specifier: 26.2.0
       version: 26.2.0
@@ -42,6 +45,12 @@ catalogs:
     eslint:
       specifier: 10.8.1
       version: 10.8.1
+    mdast-util-from-markdown:
+      specifier: 2.0.3
+      version: 2.0.3
+    mdast-util-to-string:
+      specifier: 4.0.0
+      version: 4.0.0
     typescript:
       specifier: 6.0.3
       version: 6.0.3
@@ -71,6 +80,12 @@ importers:
 
   packages/context:
     dependencies:
+      mdast-util-from-markdown:
+        specifier: 'catalog:'
+        version: 2.0.3
+      mdast-util-to-string:
+        specifier: 'catalog:'
+        version: 4.0.0
       yaml:
         specifier: 'catalog:'
         version: 2.9.0
@@ -99,6 +114,9 @@ importers:
       '@aaplugin/platform-pi':
         specifier: 'catalog:'
         version: 1.0.0(@aaplugin/kit@1.0.0(@types/node@26.2.0))
+      '@types/mdast':
+        specifier: 'catalog:'
+        version: 4.0.4
       '@types/node':
         specifier: 'catalog:'
         version: 26.2.0

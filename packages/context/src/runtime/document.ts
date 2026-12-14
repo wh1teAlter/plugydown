@@ -65,6 +65,8 @@ export interface ContextDocument {
   readonly path: string
   /** 已规范化的文档正文，不包含 front matter。 */
   readonly body: string
+  /** 保留正文原始换行、BOM 和空白，仅供只读章节坐标使用。 */
+  readonly rawBody: string
   /** 原始 front matter 的 UTF-8 字节数。 */
   readonly frontMatterBytes: number
   /** 规范化正文的 UTF-8 字节数。 */
@@ -256,6 +258,7 @@ export function parseDocument(sourcePath: string, source: string): DocumentResul
       codePaths,
       path: sourcePath,
       body: normalized,
+      rawBody: body,
       frontMatterBytes: Buffer.byteLength(frontMatter, 'utf8'),
       bodyBytes: Buffer.byteLength(normalized, 'utf8'),
     },

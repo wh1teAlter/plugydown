@@ -17,6 +17,7 @@ code:
     - packages/context/README.md
 ---
 
+<a id="ctx-scratch"></a>
 # Scratch lifecycle
 
 Temporary work lives in the business repository's own `.scratch/`. There is no plugin-side workspace — an installed plugin
@@ -30,9 +31,10 @@ writes into the repository it is operating on, using these five shapes and no ot
 .scratch/locks/context-write/
 ```
 
-The constants are in `packages/context/src/runtime/repository.ts`: `EVIDENCE_ROOT`, `FEEDBACK_ROOT`, `RUNS_ROOT`,
+The constants are in [repository.ts](../../../packages/context/src/runtime/repository.ts): `EVIDENCE_ROOT`, `FEEDBACK_ROOT`, `RUNS_ROOT`,
 `LOCK_ROOT`.
 
+<a id="ctx-names"></a>
 ## Naming rules
 
 - Collections are lowercase and plural. The singleton lock is kebab-case.
@@ -41,6 +43,7 @@ The constants are in `packages/context/src/runtime/repository.ts`: `EVIDENCE_ROO
 - **Never put a timestamp in a name or in contents.** Timestamps would break the determinism the rest of the product
   depends on.
 
+<a id="ctx-identity"></a>
 ### Identity hashes are not file hashes
 
 This is the detail most often gotten wrong. The 8-hex suffix is a hash of a small set of normalized identifying fields,
@@ -59,6 +62,7 @@ The shipped prose agrees: `packages/context/README.md`, `SKILL.md`, and `referen
 `<short-identity-hash>` for both Feedback and Investigation filenames. A description that calls it a content hash is
 wrong; follow the code.
 
+<a id="ctx-runtime"></a>
 ## Runtime representation
 
 | Collection | Runtime awareness |
@@ -66,18 +70,19 @@ wrong; follow the code.
 | `evidence/` | full — path shape, exact file set, strict parsing, fingerprinting, cleanup |
 | `runs/` | full — created, written, and removed by the transaction plane |
 | `locks/` | full — created, classified, and removed by the transaction plane |
-| `feedback/` | read and strictly validated by `feedback.match`; never written or deleted by the Runtime |
+| `feedback/` | read and strictly validated by [feedback.match](../design/capabilities.md#ctx-feedback), never written or deleted by Runtime |
 | `investigations/` | **none whatsoever** |
 
 `.scratch/investigations/` is specified in `SKILL.md`, `references/runtime.md`, and `investigator.md`, and has zero
 representation in the Runtime. No constant, no validation, no cleanup. Its naming rule, its identity derivation, and its
 deletion are entirely a host responsibility with nothing checking any of it.
 
+<a id="ctx-cleanup"></a>
 ## Ownership of cleanup
 
 The Runtime removes the evidence leaf, the run directory, and the lock together, on: `success`-bearing terminal outcomes,
 `no_change`, `dry_run`, trusted-backup restoration, and safe pre-write failures. The full preserve-versus-clean table is
-in `package-context.outcomes-and-recovery`.
+in [the outcome guide](../design/outcomes-and-recovery.md#ctx-cleanup).
 
 The host removes workflow-owned Investigation files at the same safe terminal point, and removes Feedback only after its
 Reflection candidate has committed successfully, or when the user explicitly discards it. Unpromoted and
@@ -92,17 +97,22 @@ Three prohibitions, from `SKILL.md`:
 The Runtime's own deletion helper enforces the spirit of this: `removeOwnedLeaf` refuses any leaf name that is not a
 single fixed path segment, and validates that the parent is a real non-symlink directory before touching anything.
 
+An architecture review keeps old-to-new mappings in the current review material. Do not write a permanent
+section index. For a dry run, extract the diff before validate removes the run.
+
+<a id="ctx-locks"></a>
 ## Locks never expire
 
-There is no timeout, no PID check, no archive, and no persistent report anywhere in this product. A lock goes away when
+Transaction locks have no timeout or PID expiry. The transaction leaves no archive or persistent run report. A lock goes away when
 its own run reaches a terminal outcome, or when a human decides. On `manualRecoveryRequired` or `no_trusted_copy`, the
 run, evidence, investigation files, and lock are all preserved and new writes are blocked until a human intervenes.
 
 Deleting a foreign lock to unblock yourself destroys the only remaining evidence of what the other run was doing. Resume
 it instead.
 
+<a id="ctx-transport"></a>
 ## Transport failure
 
-A transport failure is not a status (see `package-context.wire-contract`). If a run was established, preserve it exactly
+A transport failure is not a status (see [transport envelopes](../design/wire-contract.md#ctx-envelopes)). If a run was established, preserve it exactly
 as found and stop. If no run was established, remove only this workflow's now-unused evidence or Investigation leaf. Never
 present a transport failure as absent knowledge, no change, or success.

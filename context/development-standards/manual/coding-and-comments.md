@@ -20,8 +20,13 @@ code:
     - tsconfig.base.json
 ---
 
+<a id="ctx-coding"></a>
 # Coding and comments
 
+Check [the contributor rules](../../../AGENTS.md) before editing. The [ESLint configuration](../../../eslint.config.mjs)
+and [shared TypeScript configuration](../../../tsconfig.base.json) enforce only part of this contract.
+
+<a id="ctx-tools"></a>
 ## Code and tooling
 
 Use Node.js 24+ and ESM. Use pnpm workspace/catalog, `@antfu/eslint-config` for lint and formatting, Vitest for tests,
@@ -33,8 +38,10 @@ unchecked-index protection, isolated modules and verbatim module syntax. Its noE
 delivery generation; package configurations extend the base and select their own source/test inputs.
 
 Do not introduce another builder, Runtime compiler, Turborepo or Changesets. AAPlugin owns delivery rendering;
-`engineering.aaplugin-boundaries` records the complete prohibitions and the framework-gap procedure.
+see [prohibited workarounds](../../engineering/design/aaplugin-boundaries.md#ctx-forbidden) and the
+[framework-gap procedure](../../engineering/design/aaplugin-boundaries.md#ctx-gaps).
 
+<a id="ctx-comments"></a>
 ## Chinese comment contract
 
 The requirements apply to source, scripts, configuration code and test helpers:
@@ -57,8 +64,12 @@ retain the reason, boundary, unit or lifecycle fact that a reader cannot infer r
 For comment-only work, preserve code behavior and test fixtures. Comparing non-comment syntax can detect accidental
 edits; it complements type checking and the applicable repository verification gates.
 
+<a id="ctx-git-safety"></a>
 ## Change safety
 
 Use Conventional Commits. Preserve existing staged and unstaged user changes; do not overwrite them with `reset`,
 `checkout` or `clean`. Keep `.scratch/` and `packages/*/dist/` out of version control. Do not modify generated output to
 make a test or installation pass.
+
+For a branch with staged work, compare both the index and the working tree before and after the edit.
+A successful Context transaction changes files in the working tree. Git staging and committing require their own authority.

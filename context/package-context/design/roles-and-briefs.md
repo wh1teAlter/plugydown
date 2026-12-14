@@ -22,15 +22,17 @@ code:
     - packages/context/src/commands/init.md
 ---
 
+<a id="ctx-roles"></a>
 # Roles and Briefs
 
 The operating Skill coordinates the reading ladder, authorization, scratch lifecycle and reporting. Its Runtime
-reference owns invocation syntax; command documents own Init, Update, Prune and Migrate sequencing. The three internal
+reference owns invocation syntax; command documents own Init, Update, Prune, Migrate and Compact sequencing. The three internal
 roles supply semantic authorship and review while Runtime enforces the mechanical transaction.
 
+<a id="ctx-responsibilities"></a>
 ## The closed role set
 
-Exactly three roles, and the set is build-enforced (see `package-context.packaging`):
+Exactly three roles, and the set is build-enforced (see [the delivery contract](packaging.md#ctx-role-set)):
 
 | Role | Purpose | May write |
 |---|---|---|
@@ -50,6 +52,7 @@ The boundaries are stated negatively in each role file, and the negations are th
 - Reflector does not edit source, formal knowledge, or candidates. It does not assign maturity, score, or automatic
   promotion.
 
+<a id="ctx-brief"></a>
 ## The Role Brief
 
 Every role receives a short Markdown Brief with exactly these headings, in this order:
@@ -70,9 +73,10 @@ silently widen Goal, Questions, Scope, or Evidence.
 The Brief is also the unit of resumability: Investigation identity is derived from the Brief's goal, questions, and scope,
 which is why appending Evidence to an Investigation file never forces a rename.
 
-Note that `Evidence` in a Brief is prose context supplied to the role. It is a fourth distinct use of the word, alongside
-the three catalogued in `package-context.wire-contract`.
+Note that `Evidence` in a Brief is prose context supplied to the role. Keep it separate from [Git evidence and source inputs](wire-contract.md#ctx-commands)
+and from the Evidence heading inside a Feedback file.
 
+<a id="ctx-modes"></a>
 ## Recorder modes
 
 The Recorder Brief selects one of four modes, which correspond to what kind of authorship is being asked for:
@@ -98,7 +102,7 @@ Three further Recorder rules keep confirmation evidence honest:
 - Values an automated step rewrites — release versions, hashes, counts, generated identifiers — are not recited. The
   Document describes the mechanism and names where the current value lives. A `reference` whose purpose is exact current
   facts, such as capability names, required fields, or error codes, still quotes them exactly. See
-  `development-standards.describe-mechanisms-not-rewritten-values`.
+  [the durable writing rule](../../development-standards/reflections/describe-mechanisms-not-rewritten-values.md#ctx-correction).
 - A Document is never edited only to refresh its confirmation. A reviewed, still-accurate Document is settled through
   `confirmedDocumentIds`; an edit made for the bookkeeping is the per-change history excluded above.
 
@@ -106,6 +110,12 @@ For `converge`, every affected fact must be accounted for: origin, survival loca
 coverage, verification. The rule against hiding growth by moving knowledge outside the retrieval path is why convergence
 cannot be satisfied by relocating prose into files the reading ladder never reaches.
 
+For an architecture Update use synchronize. The [Recorder](../../../packages/context/src/internal-roles/recorder.md)
+returns the old-to-new section map inline with reasons and flags uncertainty. The
+[Investigator](../../../packages/context/src/internal-roles/investigator.md) checks complete originals and candidates,
+callers, prerequisites, conditions, evidence and exceptions. Main resolves authority and accepts or rejects the result.
+
+<a id="ctx-review"></a>
 ## Separation of duties
 
 | Rule | Enforced by |
@@ -116,13 +126,12 @@ cannot be satisfied by relocating prose into files the reading ladder never reac
 | Init, Deep Update, Prune, Migrate, and Feedback promotion require Investigator candidate review | prose |
 | Light Update may be reviewed directly by the Main Assistant unless uncertainty appears | prose |
 | Approval must be bound to `candidateFingerprint` and `sourceEvidenceFingerprint` | **Runtime** |
-| Any post-validation change invalidates the approval | **Runtime** |
+| A change to either bound fingerprint invalidates approval | **Runtime** |
 
-Only the last two rows are mechanical. The Runtime cannot tell whether a review happened or who performed it; it can only
-prove that the bytes being committed are the bytes that were fingerprinted. That check is genuinely strong — it makes
-"approved something, committed something else" impossible — but it says nothing about the quality or independence of the
-review.
+The last two rows are mechanical. The fingerprint checks cover the candidate and source evidence at validation
+and recheck them before the switch. They cannot establish role identity, review quality or filesystem isolation.
 
+<a id="ctx-workflows"></a>
 ## Per-command sequencing
 
 - **Init** is Deep, requires absent formal Context and repository scope, and uses Investigator evidence about boundaries,
@@ -137,14 +146,21 @@ review.
 - **Prune** is Deep and requires readable sources. Growth results are suggestions, and every merge/move/rewrite/split/
   deletion needs a survival location for unique knowledge. No archive, age-based removal or Feedback promotion is implied.
   Historical confirmations are retained; unmatched inputs do not become matched merely by sharing the prune scope.
+- **Compact** has a [separate retention review](transaction-lifecycle.md#ctx-compact). No role edits Markdown
+  or confirms semantics in that transaction. Authorization to retain records grants no permission to publish.
 
+For architecture maintenance use [the Update guide](../manual/capability-invocation.md#ctx-upgrade). Omit
+confirmedDocumentIds for this in-place workflow, unlike an ordinary approval of accurate unchanged content.
+
+<a id="ctx-sequence"></a>
 ## Shared write sequence
 
 Resolve authorization, collect fixed Git evidence, review inputs, then begin the complete candidate. Perform the workflow's
-allowed authorship and validate. Switch to Investigator review for Deep workflows, then Main Assistant binds approval to
+allowed authorship and validate. For Deep semantic workflows, switch to Investigator review. Main then binds approval to
 candidateFingerprint and sourceEvidenceFingerprint and commits. Any changed candidate or input requires fresh validation
 and review. Only workflow-owned terminal artifacts are cleaned.
 
-Codex, Antigravity CLI and Pi execute their private role Briefs inline as directed by the installed index. Explicitly
+Codex and Pi execute private role Briefs inline as directed by the installed index.
+Claude Code, Cursor, Antigravity and OpenCode use [native roles](packaging.md#ctx-roles). Explicitly
 separate Recorder authorship from Investigator review; do not describe that as an independent Agent run. Runtime is
 role-blind and cannot establish reviewer identity, independence or semantic correctness.

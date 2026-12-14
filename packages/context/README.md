@@ -17,6 +17,33 @@ Plugydown Context 为 AI 编码助手提供可路由、可验证、可收敛的�
 产品支持 Claude Code、Codex、Cursor、Antigravity、OpenCode 与 Pi。Investigator 建立工程事实，Reflector 整理可复用的临时反馈，
 Recorder 是 transaction candidate 的唯一语义作者；Main Assistant 负责授权边界和最终批准。
 
+## 章节与原位升级
+
+在安装了兼容插件的仓库里，可以直接提出以下两次请求。第二次请求应明确选定范围。
+
+> 预览按 Context 推荐架构升级本仓库的现有文档。列出可安全调整的内容、需要判断的冲突、影响范围和预期效果，先不写入。
+
+> 按刚才的计划升级我选定的域。保留原有文档身份、链接、决定和例外。完成校验并报告实际改动与剩余问题。
+
+保留 format 1 和旧确认。域入口按问题路由，文档持有正文、证据和关系，章节按需派生。
+短文可继续使用普通标题。原位重组复用 Update 的候选、复核、审批和恢复，安装不改变知识树。
+旧格式请先单独授权 Migrate。首次 Init 与日常 Update 使用同一写法。
+
+- 任务流程、最小示例和失败恢复见 `src/skills/context/references/upgrade.md`。
+- 协商、章节坐标、合法请求与响应见 `src/skills/context/references/runtime.md`。
+- 设计、兼容矩阵和基准结果见 `sections.md`。
+- 在仓库根构建后运行 `pnpm --filter @plugydown/context bench:sections` 可复现两套隔离样例。
+- 消费端以业务仓库为 cwd，运行交付单元内的 `node "$UNIT/integrations/sections.mjs"` 做可选只读检查。
+  可在末尾追加 `AGENTS.md` 等明确路径。检查器报告断链、歧义和来源问题，单纯可读性建议不阻断。
+  使用 `node "$UNIT/integrations/sections-demo.mjs"` 演练独立样例，业务仓库无需自带脚本。
+
+升级消费端时，先处理旧活动事务。核对新发行提交和平台，按商城清单解析实际插件目录。
+独立核验可信来源给出的分发物或 Runtime SHA-256，例如用 `shasum -a 256 "$PLUGIN/runtime/context/main.mjs"`。
+按仓库既有配置同步固定完整发行提交（官方保留模板为 CONTEXT_DISTRIBUTION_REVISION）、插件版本和对应摘要，
+分清压缩包、目录清单与入口文件的摘要。不要从未验证的下载同时生成信任基准。CI 使用同一已核验版本的
+Runtime、角色、Schema 和模板，先跑原有确认检查与能力协商，按需启用链接检查。旧 CI 不发扩展请求。
+本地构建不能用作已发布版本的固定提交。安装后刷新会话，重查 hook 信任及仓库状态。
+
 ## 0.9 与确认保留
 
 0.9 继续使用 0.8 的 `format: 1` 和四字段确认文件，不需要迁移；0.8 客户端仍能读写。
@@ -252,12 +279,14 @@ context/
 
 ## Runtime
 
-私有 Runtime 暴露八个 capability：
+私有 Runtime 通过同一入口提供以下能力。
 
 - `repository.inspect`
 - `frontier.query`
+- `document.outline`、`section.read`、`section.references`
+- `upgrade.preview`
 - `graph.validate`
-- `confirmation.check`
+- `confirmation.check`、`confirmation.retention`
 - `delta.compute`
 - `growth.measure`
 - `feedback.match`

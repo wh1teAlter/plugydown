@@ -23,12 +23,14 @@ code:
     - pnpm-workspace.yaml
 ---
 
+<a id="ctx-determinism"></a>
 # Determinism
 
 Byte-identical output for byte-identical input is a load-bearing property, not a nicety. Fingerprints, cursors, and the
 approval binding in `package-context.transaction-lifecycle` all assume that recomputing a value yields the same bytes. Break determinism and the
 transaction plane starts reporting spurious staleness.
 
+<a id="ctx-json"></a>
 ## Canonical JSON
 
 `packages/context/src/runtime/stable-json.ts` is the only serializer:
@@ -41,27 +43,40 @@ transaction plane starts reporting spurious staleness.
 - `compareCodeUnits` compares by UTF-16 code unit (`left < right`), never by locale. Every sort in the Runtime routes
   through it. Locale-aware comparison would make output depend on the machine.
 
+<a id="ctx-normalization"></a>
 ## Text normalization
 
-`normalizeBody` in `document.ts` is applied to every Document body before hashing or returning it:
+[Document parsing](../../../packages/context/src/runtime/document.ts) retains two views. The confirmation body
+fingerprint and depth 3 `frontier.query` operate on `normalizeBody`. It applies these steps.
 
 1. strip a leading BOM
 2. CRLF and lone CR → LF
 3. strip trailing spaces and tabs on every line
 4. collapse trailing newlines to exactly one
 
-So a Windows checkout and a Unix checkout of the same Document produce the same body fingerprint, and adding a trailing
-blank line is not a change. This also means a caller cannot rely on the Runtime echoing a body back verbatim — it echoes
-the normalized form.
+A CRLF checkout and its LF equivalent share the normalized body fingerprint. A trailing blank line does not
+change that fingerprint. The exact tree and section views can still change.
 
+| View | UTF-8 interval | Use it for |
+|---|---|---|
+| frontier body | [startByte, endByte) in normalized text | Reassemble complete normalized body pages |
+| outline | [startByte, directEndByte) or [startByte, endByte) in raw body | Direct content or subtree, including attached anchors |
+| section.read | [startByte, endByte) in raw body for the selected mode | Reproduce text exactly, including whitespace |
+
+Raw byte zero follows the closing YAML delimiter line. A BOM in the body counts. headingByte locates the title
+line. Apply ranges to the matching body bytes, never UTF-16 indices. Offsets are interchangeable only where
+the underlying prefixes are byte-identical. [Round-trip tests](../../../packages/context/tests/runtime/sections.test.ts)
+cover emoji, mixed heading depths, BOM and CRLF.
+
+<a id="ctx-hashes"></a>
 ## Fingerprints hash projections, not raw text
 
 Three distinct fingerprint kinds, all SHA-256 — front matter and source over `compactJson`, body over the normalized text
 itself:
 
 - **front matter** — hashes a canonical *projection* built by `frontMatterValue`, not the raw YAML. Reordering keys,
-  changing quoting style, or reformatting the block does not change the hash. Omitted-vs-empty is normalized: empty
-  `relations` and empty `code` are absent from the projection.
+  changing quoting style, or reformatting the block does not change the hash. The projection omits absent relations and source declarations.
+  Explicit empty containers are invalid input under the [Document grammar](document-grammar.md#ctx-front-matter).
 - **body** — `sha256(normalizedBody)`.
 - **source** — `aggregateSourceFingerprint` over the sorted declaration list plus each matched file's path and content
   hash. Declaring the same file set through different but equivalent globs yields a different hash, because declarations
@@ -72,9 +87,11 @@ the tree, with paths rewritten to a canonical `context/...` prefix. That last de
 `.scratch/runs/<id>/candidate/context/` produce the same fingerprint it will have once renamed to `context/`. Without
 the rewrite, committing would always look like a change.
 
+<a id="ctx-ambient"></a>
 ## No ambient inputs
 
-Responses contain no wall-clock time, no PID, no environment values, and no absolute paths. Paths in diagnostics are
+Runtime does not add wall-clock time, process IDs, environment values or absolute machine paths to read results.
+A returned Markdown body can of course contain text supplied by its author. Paths in diagnostics are
 repository-relative and are dropped entirely when they cannot be proven safe.
 
 The test coverage here is narrower than the claim: `tests/runtime/protocol.test.ts` asserts only the absolute-path half,
@@ -87,10 +104,11 @@ Runtime's own.
 processes, which is irreconcilable with determinism, so it is accepted and isolated to that one value.
 
 **Permission boundary:** readTree includes each file's mode, but fingerprintTree hashes path and content only. chmod
-alone does not change a Context tree fingerprint. assertManagedCandidate separately preserves original confirmation
-bytes and modes; Migrate additionally preserves every Markdown byte, path and mode. These extra guards do not change the
-general fingerprint algorithm or make ordinary Markdown permissions part of a content confirmation.
+alone does not change a Context tree fingerprint. Ordinary writes preserve confirmation bytes and modes.
+Migrate additionally preserves every Markdown byte, path and mode. The [in-place comparison](scope-authorization.md#ctx-upgrade)
+checks Markdown permissions separately. Ordinary Markdown modes are outside the content confirmation key.
 
+<a id="ctx-confirmation-key"></a>
 ## Confirmation identity
 
 confirmationKey hashes compactJson({format, record}) with full SHA-256. The record contains documentId and all three
@@ -102,6 +120,10 @@ Normalization applies to Markdown projections, not arbitrary source bytes. A sou
 change changes the source basis. A third combined body cannot be declared confirmed by selecting hashes from different
 records. Hash calculation is a mechanical identity test, not evidence of semantic review.
 
+The separate [view snapshot](capabilities.md#ctx-read-sections) intentionally binds the release version.
+A compatible upgrade may invalidate temporary addresses without invalidating a single historical record.
+
+<a id="ctx-build-stability"></a>
 ## Stability of the build
 
 Two consecutive builds must produce identical artifact bytes, modes, and reports. `.github/workflows/ci.yml` uses
@@ -116,4 +138,4 @@ does not change the separate Context fingerprint boundary described above.
 
 Byte-equivalence is mandated by `AGENTS.md`. The exact registry catalog in `pnpm-workspace.yaml` makes a builder upgrade
 explicit; deterministic comparison proves consistency for the selected source and dependency versions, not invariance
-across upgrades. See `package-context.verification-and-gaps` for the automated checks and unexecuted host sessions.
+across upgrades. See [delivery verification](verification-and-gaps.md#ctx-delivery) for the automated checks and unexecuted host sessions.
