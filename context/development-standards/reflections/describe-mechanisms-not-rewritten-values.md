@@ -16,6 +16,7 @@ relations:
 code:
   paths:
     - packages/context/src/internal-roles/recorder.md
+    - packages/context/src/skills/context/references/writing.md
 ---
 
 <a id="ctx-mechanisms"></a>
@@ -85,4 +86,5 @@ The pattern does not apply when the value is the knowledge:
 
 `package-context.packaging` quoted the package version and was updated in place as releases moved it. The 0.2.0 and 0.3.0
 releases (68ace94, d0a4a14) each made the recital false again, and bb91892 replaced it with a mechanism description. The
-Recorder role definition ([recorder.md](../../../packages/context/src/internal-roles/recorder.md)) now carries the rule.
+[Writing guide](../../../packages/context/src/skills/context/references/writing.md) now owns the rule.
+The [Recorder](../../../packages/context/src/internal-roles/recorder.md) receives it with the role assignment.

@@ -17,6 +17,14 @@ code:
     - packages/context/src/runtime/queries.ts
     - packages/context/src/runtime/confirmation.ts
     - packages/context/src/runtime/migration.ts
+    - packages/context/src/runtime/markdown.ts
+    - packages/context/src/runtime/sections.ts
+    - packages/context/src/runtime/upgrade.ts
+    - packages/context/tests/runtime/sections.test.ts
+    - packages/context/tests/runtime/queries.test.ts
+    - packages/context/src/skills/context/references/reading.md
+    - packages/context/src/skills/context/references/audit.md
+    - packages/context/src/skills/context/references/upgrade.md
 ---
 
 <a id="ctx-projections"></a>

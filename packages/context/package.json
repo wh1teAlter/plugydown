@@ -1,7 +1,7 @@
 {
   "name": "@plugydown/context",
   "type": "module",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "description": "Persistent repository knowledge and engineering workflows.",
   "author": {
@@ -27,6 +27,7 @@
     "verify:delivery": "node scripts/verify-delivery.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "bench:prompts": "node scripts/verify-delivery.ts --prompts",
     "bench:sections": "node dist/codex/marketplace/plugins/context/integrations/sections-demo.mjs"
   },
   "dependencies": {

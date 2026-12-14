@@ -13,6 +13,9 @@ relations:
 code:
   paths:
     - packages/context/src/runtime/protocol.ts
+    - packages/context/src/skills/context/references/reading.md
+    - packages/context/src/runtime/sections.ts
+    - packages/context/tests/runtime/sections.test.ts
 ---
 
 <a id="ctx-budgets"></a>

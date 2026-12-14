@@ -22,6 +22,11 @@ code:
     - packages/context/src/runtime/graph.ts
     - packages/context/src/runtime/migration.ts
     - packages/context/src/runtime/transaction.ts
+    - packages/context/src/commands/compact.md
+    - packages/context/src/runtime/retention.ts
+    - packages/context/public/integrations/retention.md
+    - packages/context/tests/runtime/retention.test.ts
+    - packages/context/src/skills/context/references/audit.md
 ---
 
 <a id="ctx-metadata"></a>

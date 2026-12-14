@@ -22,6 +22,11 @@ code:
     - packages/context/src/runtime/confirmation.ts
     - packages/context/src/runtime/migration.ts
     - packages/context/src/commands/migrate.md
+    - packages/context/src/skills/context/SKILL.md
+    - packages/context/src/skills/context/references/roles.md
+    - packages/context/src/skills/context/references/transaction.md
+    - packages/context/src/commands/compact.md
+    - packages/context/tests/delivery/prompts.test.ts
 ---
 
 <a id="ctx-authority"></a>
@@ -82,6 +87,12 @@ Nothing in the Runtime checks any of these:
 - **Prune semantic accountability** — that every removed fact has a named survival location. Only mechanical source
   coverage is checked.
 
+The [Skill](../../../packages/context/src/skills/context/SKILL.md) resolves state and authority before loading the
+selected workflow. In a read-only task, report an active run without resuming it. Resume may finish a switch.
+Preview cannot start even a dry run. An explicitly authorized dry run creates temporary state and stops at validate.
+The [route tests](../../../packages/context/tests/delivery/prompts.test.ts) check these declarations.
+They cannot establish whether an individual model followed them.
+
 <a id="ctx-checks"></a>
 ## Where the shipped prose and tests hold the line
 
@@ -89,7 +100,7 @@ Cross-check the shipped workflow against the following sources.
 
 1. The [Update command](../../../packages/context/src/commands/update.md) assigns semantic mode and actual review to the host. The confirmedDocumentIds field permits new records
    without an edit, but listing an ID does not prove anyone read its sources.
-2. The README and Skill specify scratch identity hashes, not whole-file hashes. Invocation and recovery prose must
+2. The [Roles guide](../../../packages/context/src/skills/context/references/roles.md) specifies scratch identity hashes. Invocation and recovery prose must
    preserve that ownership boundary rather than describing temporary files as shared product state.
 3. Four published Schemas describe Document, metadata/legacy ledger, confirmation and Runtime wire contracts. The
    strict Ajv checks in [the fixture](../../../packages/context/tests/runtime/fixture.ts) validate produced responses, accepted requests and committed current

@@ -26,6 +26,14 @@ code:
     - packages/context/tests/runtime/migration.test.ts
     - packages/context/tests/runtime/transaction.test.ts
     - packages/context/vitest.config.ts
+    - packages/context/scripts/prompts.ts
+    - packages/context/prompts.md
+    - packages/context/tests/delivery/prompts.test.ts
+    - packages/context/tests/runtime/sections.test.ts
+    - packages/context/tests/runtime/upgrade.test.ts
+    - packages/context/tests/runtime/retention.test.ts
+    - packages/context/tests/runtime/retention-integration.test.ts
+    - packages/context/tsconfig.json
 ---
 
 <a id="ctx-verification"></a>
@@ -103,6 +111,19 @@ copies and no trusted copy. Passing assertions do not establish unmeasured cover
 
 See [the packaged comparison](../manual/build-and-acceptance.md#ctx-examples) for end-to-end retrieval,
 preview and maintenance. Synthetic role decisions cannot establish autonomous model behavior.
+
+<a id="ctx-prompt-tests"></a>
+## Which prompt claims are tested?
+
+[Static scenarios](../../../packages/context/tests/delivery/prompts.test.ts) check manually labelled route expectations,
+authority, conditional guides, recovery outcomes, the seven input headings and each six-part handoff.
+[Delivery checks](../../../packages/context/scripts/prompts.ts) locate actual commands for each host, follow Markdown links
+and validate wire examples. Fault fixtures cover missing guides and invalid JSON envelopes.
+The [benchmark](../../../packages/context/prompts.md) measures file bytes in these declared paths.
+
+For actual model behavior use [the host matrix](../../../packages/context/host-validation.md). Verify the observed
+Runtime sequence, changed paths, handoffs and coverage of independent task facts. Keep unobserved actions
+unverified. Offline assertions cannot prove that a model chose the expected route or obeyed its authority.
 
 <a id="ctx-limits"></a>
 ## Delivery and acceptance boundaries

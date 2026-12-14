@@ -9,6 +9,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js'
 import { parse } from 'yaml'
 import deliveries from '../delivery.json' with { type: 'json' }
 import runtimeSchema from '../public/schemas/runtime.schema.json' with { type: 'json' }
+import { verifyPrompts } from './prompts.ts'
 
 // 交付验收要求完整保留的三种内部角色身份。
 const roleIds = ['investigator', 'recorder', 'reflector']
@@ -159,22 +160,17 @@ export async function verifyDelivery(packageRoot: string, platform: keyof typeof
     assert.equal(path.resolve(unit, path.dirname(skill), '../../runtime/context/main.mjs'), main)
     assert.equal((await fs.lstat(path.resolve(unit, path.dirname(skill), '../../runtime/agents/index.md'))).isFile(), true)
   }
-  // 已构建的 Context Operating Skill 正文。
-  const operatingSkill = await fs.readFile(path.join(content, 'skills/context/SKILL.md'), 'utf8')
-  assert(operatingSkill.includes('../../runtime/agents/index.md'))
-  assert(operatingSkill.includes('references/upgrade.md'))
-  for (const name of ['runtime.md', 'upgrade.md']) {
-    // 比较源参考和分发字节，防止平台转换遗漏指南。
-    const reference = `skills/context/references/${name}`
-    const delivered = await fs.readFile(path.join(content, reference))
-    assert.deepEqual(delivered, await fs.readFile(path.join(packageRoot, 'src', reference)))
-    if (name === 'runtime.md') {
-      // 每个 JSON 围栏都是完整合法的单请求或单响应。
-      const examples = [...delivered.toString().matchAll(/```json\n([\s\S]*?)\n```/g)]
-      assert(examples.length > 0)
-      for (const example of examples)
-        assert(conforms(JSON.parse(example[1]!)), JSON.stringify(conforms.errors))
-    }
+  // 从主 Skill 的路由逐个验证指南、命令和正式调用样例。
+  await verifyPrompts(packageRoot, content, platform, conforms)
+  if (platform === 'codex' || platform === 'antigravity') {
+    // 推荐请求必须能分别引导只读查询、显式建库和无写入预览。
+    const manifest = JSON.parse(await fs.readFile(path.join(unit, platform === 'codex' ? '.codex-plugin/plugin.json' : 'plugin.json'), 'utf8'))
+    // 核对真实宿主字段而非仅检查源配置。
+    const prompts = platform === 'codex' ? manifest.interface.defaultPrompt : manifest.suggestedPrompts
+    assert(Array.isArray(prompts) && prompts.length === 3)
+    assert.match(prompts[0], /evidence.*without editing/i)
+    assert.match(prompts[1], /initialize.*sources.*tests/i)
+    assert.match(prompts[2], /preview.*upgrade.*without writing/i)
   }
   // 已构建的内部角色调用索引文本。
   const index = await fs.readFile(path.join(content, 'runtime/agents/index.md'), 'utf8')
@@ -227,7 +223,6 @@ export async function verifyDelivery(packageRoot: string, platform: keyof typeof
     assert.equal(manifest.repository, pkg.repository)
     assert.equal(manifest.license, pkg.license)
     assert.deepEqual(manifest.keywords, pkg.keywords)
-    assert(Array.isArray(manifest.suggestedPrompts) && manifest.suggestedPrompts.length === 3)
     // Antigravity hooks.json 必须采用扁平 SessionStart 处理器与相对路径命令。
     const hooksText = await fs.readFile(path.join(unit, 'hooks.json'), 'utf8')
     assert(!hooksText.includes('ANTIGRAVITY_PLUGIN_ROOT'))
@@ -289,6 +284,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const packageRoot = path.resolve(import.meta.dirname, '..')
   if (process.argv[2] === '--snapshot') {
     process.stdout.write(`${JSON.stringify(await snapshot(path.join(packageRoot, 'dist')))}\n`)
+  }
+  else if (process.argv[2] === '--prompts') {
+    // 与交付验收使用相同的公开单元映射，报告中不写入环境路径。
+    const report: Record<string, Awaited<ReturnType<typeof verifyPrompts>>> = {}
+    for (const [platform, delivery] of Object.entries(deliveries)) {
+      const distribution = path.join(packageRoot, 'dist', platform, delivery)
+      const unit = platform === 'codex' ? await codexPluginRoot(distribution) : distribution
+      const content = platform === 'opencode' ? path.join(unit, '.opencode') : unit
+      report[platform] = await verifyPrompts(packageRoot, content, platform, conforms)
+    }
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
   }
   else {
     const { tmpdir } = await import('node:os')

@@ -9,6 +9,13 @@ import pi from '@aaplugin/platform-pi'
 import internalRoles from './extension/internal-roles.js'
 import pkg from './package.json' with { type: 'json' }
 
+// 两个平台均限定至多三条单行推荐请求。完整示例按需随 Skill 交付。
+const starterPrompts = [
+  'Use Plugydown Context to find the rules, exceptions and evidence for my task. Report gaps without editing.',
+  'Initialize Plugydown Context from verified sources and tests. Preserve existing rules and show a task route.',
+  'Preview a Context architecture upgrade. Map affected sections, callers and conflicts without writing.',
+]
+
 // package.json 是包身份的唯一来源；此处只声明没有 npm 对应字段的插件名和展示名。
 export default defineConfig({
   name: 'context',
@@ -36,11 +43,7 @@ export default defineConfig({
         category: 'Developer Tools',
         capabilities: ['Repository knowledge', 'Incremental documentation', 'Context continuation'],
         websiteURL: pkg.homepage,
-        defaultPrompt: [
-          'Use Plugydown Context to understand this repository before making changes.',
-          'Initialize Plugydown Context for this repository.',
-          'Preview an upgrade to the recommended Context architecture without writing.',
-        ],
+        defaultPrompt: starterPrompts,
       },
       marketplace: {
         name: 'context-codex',
@@ -53,11 +56,7 @@ export default defineConfig({
     }),
     cursor(),
     antigravity({
-      suggestedPrompts: [
-        'Use Plugydown Context to understand this repository before making changes.',
-        'Initialize Plugydown Context for this repository.',
-        'Preview an upgrade to the recommended Context architecture without writing.',
-      ],
+      suggestedPrompts: starterPrompts,
     }),
     openCode(),
     pi(),

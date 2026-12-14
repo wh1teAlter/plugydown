@@ -24,6 +24,11 @@ code:
     - AGENTS.md
     - .github/workflows/ci.yml
     - .github/workflows/release.yml
+    - packages/context/prompts.md
+    - packages/context/scripts/prompts.ts
+    - packages/context/tests/delivery/prompts.test.ts
+    - packages/context/public/integrations/sections-demo.mjs
+    - packages/context/sections.md
 ---
 
 <a id="ctx-acceptance"></a>
@@ -89,6 +94,18 @@ Runtime for every Platform with a separate business repository as cwd and requir
 The [verifier](../../../packages/context/scripts/verify-delivery.ts) also checks Runtime mode `0755`, licenses,
 role links and bodies, schema bytes, the shipped integrations, references and JSON examples. Do not substitute
 checking only marketplace directories: OpenCode and Pi deliver workspace and package units.
+
+<a id="ctx-prompt-cost"></a>
+## How much prompt material does a task require?
+
+After building, run `pnpm --silent --filter @plugydown/context run bench:prompts`.
+The [measurement](../../../packages/context/scripts/prompts.ts) reads the mapped installation for each host.
+Compare core, start and the relevant required route. Deep estimates add the role guide, index, Investigator
+and the Recorder where applicable. Each file counts once including its host metadata.
+
+Use [the method and baseline](../../../packages/context/prompts.md) to interpret the results.
+Optional branches, user messages, Runtime replies and repeated injections can change actual cost.
+Check [behavior separately](../design/verification-and-gaps.md#ctx-prompt-tests).
 
 <a id="ctx-publish"></a>
 ## Publishing

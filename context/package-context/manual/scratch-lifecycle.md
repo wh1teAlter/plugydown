@@ -15,6 +15,11 @@ code:
   paths:
     - packages/context/src/runtime/repository.ts
     - packages/context/README.md
+    - packages/context/src/skills/context/references/roles.md
+    - packages/context/src/skills/context/references/transaction.md
+    - packages/context/src/skills/context/references/recovery.md
+    - packages/context/src/internal-roles/investigator.md
+    - packages/context/src/internal-roles/reflector.md
 ---
 
 <a id="ctx-scratch"></a>
@@ -58,9 +63,9 @@ The point is that appending evidence to an existing file never forces a rename. 
 machine-enforced: `feedbackMatch` recomputes the identity and fails with `FEEDBACK_IDENTITY_INVALID` if the filename does
 not match. The Investigation half is prose only.
 
-The shipped prose agrees: `packages/context/README.md`, `SKILL.md`, and `references/runtime.md` all write
-`<short-identity-hash>` for both Feedback and Investigation filenames. A description that calls it a content hash is
-wrong; follow the code.
+The [Roles guide](../../../packages/context/src/skills/context/references/roles.md) defines identity and ownership.
+The six-section Reflector handoff stays inline. For an authorized Feedback file use the five storage headings
+and the suggested identity returned by feedback.match.
 
 <a id="ctx-runtime"></a>
 ## Runtime representation
@@ -73,9 +78,9 @@ wrong; follow the code.
 | `feedback/` | read and strictly validated by [feedback.match](../design/capabilities.md#ctx-feedback), never written or deleted by Runtime |
 | `investigations/` | **none whatsoever** |
 
-`.scratch/investigations/` is specified in `SKILL.md`, `references/runtime.md`, and `investigator.md`, and has zero
-representation in the Runtime. No constant, no validation, no cleanup. Its naming rule, its identity derivation, and its
-deletion are entirely a host responsibility with nothing checking any of it.
+The [Investigator](../../../packages/context/src/internal-roles/investigator.md) can use an explicitly authorized
+Investigation leaf only for evidence that must survive a budget boundary or resume. Its naming, identity
+derivation and deletion are entirely the host's responsibility.
 
 <a id="ctx-cleanup"></a>
 ## Ownership of cleanup
@@ -88,7 +93,8 @@ The host removes workflow-owned Investigation files at the same safe terminal po
 Reflection candidate has committed successfully, or when the user explicitly discards it. Unpromoted and
 failed-promotion Feedback is kept for later use.
 
-Three prohibitions, from `SKILL.md`:
+Follow [Transaction](../../../packages/context/src/skills/context/references/transaction.md) and [Recovery](../../../packages/context/src/skills/context/references/recovery.md)
+for the cleanup rules.
 
 - Never delete `.scratch/` itself.
 - Never delete a collection root.
@@ -107,8 +113,7 @@ Transaction locks have no timeout or PID expiry. The transaction leaves no archi
 its own run reaches a terminal outcome, or when a human decides. On `manualRecoveryRequired` or `no_trusted_copy`, the
 run, evidence, investigation files, and lock are all preserved and new writes are blocked until a human intervenes.
 
-Deleting a foreign lock to unblock yourself destroys the only remaining evidence of what the other run was doing. Resume
-it instead.
+Deleting a foreign lock to unblock yourself destroys the only remaining evidence of what the other run was doing. Report the active run and resume only under the existing authority.
 
 <a id="ctx-transport"></a>
 ## Transport failure

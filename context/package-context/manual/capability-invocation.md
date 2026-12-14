@@ -24,6 +24,14 @@ code:
     - packages/context/README.md
     - packages/context/extension/internal-roles.ts
     - packages/context/src/skills/context/SKILL.md
+    - packages/context/src/skills/context/references/reading.md
+    - packages/context/src/skills/context/references/upgrade.md
+    - packages/context/src/skills/context/references/examples.md
+    - packages/context/src/skills/context/references/transaction.md
+    - packages/context/src/skills/context/references/recovery.md
+    - packages/context/src/skills/context/references/audit.md
+    - packages/context/src/commands/update.md
+    - packages/context/tests/runtime/upgrade.test.ts
 ---
 
 <a id="ctx-invoke"></a>
@@ -32,8 +40,10 @@ code:
 Run the private Node ESM Runtime from the business repository. [cli.ts](../../../packages/context/src/runtime/cli.ts)
 accepts one JSON request on stdin and emits one JSON response on stdout.
 [handleRequest](../../../packages/context/src/runtime/handler.ts) dispatches validated inputs.
-Use the shipped [Runtime reference](../../../packages/context/src/skills/context/references/runtime.md) for
-copyable requests. Check [response legality](../design/wire-contract.md#ctx-statuses),
+Locate the installation with [Runtime](../../../packages/context/src/skills/context/references/runtime.md).
+Consult [wire examples](../../../packages/context/src/skills/context/references/examples.md) only when useful.
+Use the [reading guide](../../../packages/context/src/skills/context/references/reading.md) for selectors, budgets and evidence.
+Check [response legality](../design/wire-contract.md#ctx-statuses),
 [serialization](../design/determinism.md#ctx-json) and [outcomes](../design/outcomes-and-recovery.md#ctx-outcomes)
 before interpreting a result.
 
@@ -144,8 +154,8 @@ planning a separate content Update.
 1. Read every page and inspect the full original Documents, sources, prerequisites, exceptions and callers.
    Name any external Markdown files explicitly. Present what to keep or change, why, at what reading cost,
    and which evidence is missing. Preview alone never authorizes writes.
-2. Recompute for the authorized selection. Check snapshotFingerprint again before Update. Choose Deep for a
-   large or cross-domain change. Bind external files in evidencePaths. Omit confirmedDocumentIds.
+2. Recompute for the authorized selection. Check snapshotFingerprint again before Update. Use Deep for
+   structural application. Bind external files in evidencePaths. Omit confirmedDocumentIds.
 3. One Recorder edits [only the official candidate](../design/scope-authorization.md#ctx-upgrade).
    Compare it using the same preview input plus runId. Use destination rows to map every changed old section
    to one or more candidate addresses in decisions. Report partial coverage, conflicting evidence or unresolved links.
@@ -155,7 +165,10 @@ planning a separate content Update.
 5. Recheck the committed graph, confirmations and links. Skip unchanged work. For interruptions use
    [resume](../design/outcomes-and-recovery.md#ctx-resume). For reversal after success use a newly reviewed Update.
 
-Use the [maintenance guide](../../../packages/context/src/skills/context/references/upgrade.md) only when needed.
+Use the [upgrade guide](../../../packages/context/src/skills/context/references/upgrade.md) for the read-only plan.
+A preview cannot collect a Git evidence leaf, stage a dry run or advance an active transaction.
+For authorized application follow [Update](../../../packages/context/src/commands/update.md) and
+[Transaction](../../../packages/context/src/skills/context/references/transaction.md).
 Workflow mappings remain review material outside the knowledge tree.
 
 <a id="ctx-paging"></a>
@@ -254,4 +267,4 @@ format, scope, counts and its explicit policy; graph.validate success alone does
 
 Migrate is a one-time conversion, not a step after every rebase. It preserves old Markdown and baselines, imports only
 eligible historical tuples under import-trusted, or imports none under reconfirm. Legacy unfinished reviews do not become
-valid confirmations. Follow [migration and confirmation](migration-and-confirmation.md#ctx-legacy) and the installed Runtime reference.
+valid confirmations. Follow [migration and confirmation](migration-and-confirmation.md#ctx-legacy) and [Audit](../../../packages/context/src/skills/context/references/audit.md).

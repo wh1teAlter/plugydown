@@ -18,6 +18,10 @@ code:
     - packages/context/src/runtime/migration.ts
     - packages/context/tests/runtime/transaction.test.ts
     - packages/context/tests/runtime/migration.test.ts
+    - packages/context/src/skills/context/references/transaction.md
+    - packages/context/src/skills/context/references/recovery.md
+    - packages/context/src/commands/update.md
+    - packages/context/tests/runtime/retention.test.ts
 ---
 
 <a id="ctx-transaction"></a>
@@ -66,6 +70,7 @@ FORMAL_CONTEXT_CONFLICT, GIT_EVIDENCE_CONFLICT or DECLARED_EVIDENCE_CONFLICT, re
 Runtime rechecks the supplied evidence, not live Git commands; collection freshness is the host's responsibility.
 
 For a structural Update, first obtain a [fresh plan](../manual/capability-invocation.md#ctx-upgrade).
+[Transaction](../../../packages/context/src/skills/context/references/transaction.md) owns the shared write sequence.
 After begin a single Recorder can edit the named candidate. Bind additional evidence through evidencePaths.
 That protects this transaction only. Future confirmation matching uses each Document's declared code.paths.
 

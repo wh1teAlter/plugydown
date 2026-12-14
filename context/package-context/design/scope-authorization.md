@@ -13,6 +13,9 @@ relations:
 code:
   paths:
     - packages/context/src/runtime/transaction.ts
+    - packages/context/src/runtime/upgrade.ts
+    - packages/context/tests/runtime/upgrade.test.ts
+    - packages/context/src/commands/update.md
 ---
 
 <a id="ctx-scope"></a>

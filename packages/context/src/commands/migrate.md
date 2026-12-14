@@ -1,5 +1,5 @@
 ---
-description: Explicitly migrate legacy Context ledgers into immutable confirmation records.
+description: Preview or explicitly convert a legacy Context ledger while preserving the original Markdown.
 requires:
   skills:
     - context
@@ -7,25 +7,43 @@ requires:
 
 # Migrate Plugydown Context
 
-Load the Context Operating Skill and Runtime reference. Migrate is a one-time format conversion, not a recurring step
-following rebase. Finish any Git operation and use the compatible old Runtime to resolve old active transactions first.
+## Goal
 
-The 0.8 to 0.9 plugin upgrade keeps format=1 and does not use Migrate.
+Convert a legacy root context/meta.json into immutable historical confirmations. Handle content reorganization
+later through a separate Update.
 
-1. Call `repository.inspect` with `migration: true`; follow the complete paged plan. Only structurally valid legacy
-   Context qualifies. Content fingerprint mismatch is allowed; duplicate IDs, unsafe paths, broken relations, conflict
-   markers, malformed ledgers and simultaneous old/new entries are not.
-2. Confirm the intended trust strategy from existing authorization. `import-trusted` imports the exact old tuples except
-   records marked `reviewRequired: true`. `reconfirm` imports none. There is no implicit write default. Neither strategy
-   reviews current content or clears an outstanding legacy review by recalculating its hashes.
-3. Begin `migrate`, Deep, repository scope, with the explicit `migrationStrategy`. An empty `evidencePaths` array is valid:
-   historical conversion binds the original Context snapshot and resulting candidate, not current deleted source files.
-   Any explicitly supplied evidence must remain readable and unchanged. No Recorder edits the candidate.
-4. Validate a dry-run when a preview is needed. It terminates and cleans the run; a real conversion requires fresh Git
-   evidence and a new non-dry run. Investigator reviews exact Markdown paths, bytes and permissions, imported/skipped
-   evidence, baseline preservation and removal of the old root meta.json only in the candidate.
-5. Main Assistant approves candidate/source-evidence fingerprints and commits. Runtime switches the whole directory
-   using the same recovery mechanism as Update. `MIGRATION_ROLLED_BACK` means the original legacy snapshot was restored.
-6. Check confirmations and source validity after conversion. Unmatched or unavailable inputs remain visible and can be
-   addressed by a separately authorized, targeted Update in this checkout. Coordinate client/CI upgrades before merging
-   the converted data; the new format is not writable by old clients.
+## Preconditions
+
+Load the Context Operating Skill and select **Migrate preview** or **Migrate**. Require legacy layout.
+Coordinate paired clients and CI before adopting the new layout. Resolve any old active run with its compatible
+Runtime. Never relabel locks or fabricate deleted sources.
+
+## Decision Table
+
+| Observation | Action |
+|---|---|
+| Current format 1, ordinary merge or compatible plugin upgrade | Skip migration. Use scoped confirmation checks |
+| Both entries, invalid structure, duplicate IDs, unsafe paths or conflicts | Stop. Diagnose the concrete problem |
+| Preview or missing trust strategy | Return the import preview and wait for an explicit choice. Do not stage |
+| import-trusted | Copy exact old tuples except reviewRequired=true |
+| reconfirm | Import none. No current approval is implied |
+
+## Procedure
+
+1. After ordinary inspection send repository.inspect with migration=true and collect every page. Report eligibility,
+   counts, decisions and planFingerprint. A content fingerprint mismatch alone may still qualify.
+2. Stop after preview unless authorized for conversion. Require a chosen strategy, no active Git operation
+   and no unmerged paths. Use Transaction with migrate, deep, repository scope and migrationStrategy.
+   Historical conversion does not require current sources unless listed explicitly in evidencePaths.
+3. On migration_staged validate without Recorder edits. Have Investigator verify exact Markdown paths, bytes,
+   modes, imported and skipped tuples, preserved baselines and removal of the old entry only in the candidate.
+   Follow the shared approval procedure. A dry run ends at validation.
+
+## Output
+
+Report strategy, imported and skipped history, preservation checks and any remaining current-source mismatches.
+
+## Completion criteria
+
+Inspect the switched layout and check confirmations. MIGRATION_ROLLED_BACK means the original legacy tree was
+restored and conversion failed. Require separate authorization for subsequent content or source changes.

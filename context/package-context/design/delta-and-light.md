@@ -17,6 +17,8 @@ code:
     - packages/context/src/runtime/confirmation.ts
     - packages/context/src/runtime/graph.ts
     - packages/context/src/commands/update.md
+    - packages/context/src/skills/context/references/audit.md
+    - packages/context/tests/runtime/delta.test.ts
 ---
 
 <a id="ctx-delta"></a>
@@ -80,12 +82,12 @@ The Update command assigns Light only to a small understood change with known in
 cross-Domain contract. Otherwise choose Deep and Investigator review. Runtime parses and freezes the mode, but does not
 prove semantic scope or decide whether prose is accurate.
 
-Before begin, review the selected mismatches against their actual sources. Record `accurate`, `needs edit` or `not
-verified`; only actually reviewed accurate IDs enter `confirmedDocumentIds`. Edit only what needs a semantic correction.
+Before begin, use [Audit](../../../packages/context/src/skills/context/references/audit.md) to review the selected mismatches against their actual sources.
+Record `accurate`, `needs edit` or `not verified`. Only actually reviewed accurate IDs enter `confirmedDocumentIds`. Edit only what needs a semantic correction.
 A third merged body can therefore be checked and confirmed without rewriting it. Never pass every mismatch as confirmed
 merely because its hash was computed.
 
 For [structural upgrades](../manual/capability-invocation.md#ctx-upgrade), omit confirmedDocumentIds,
 check old-section destinations and verify the complete candidate again after validation.
-Large or cross-domain changes require Deep. A source correction needs its own ordinary Update.
+Structural application, large changes and cross-domain work require Deep. A source correction needs its own ordinary Update.
 See the [Update workflow](../../../packages/context/src/commands/update.md).

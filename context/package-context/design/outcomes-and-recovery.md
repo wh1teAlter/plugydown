@@ -14,6 +14,8 @@ code:
   paths:
     - packages/context/src/runtime/protocol.ts
     - packages/context/src/runtime/transaction.ts
+    - packages/context/src/skills/context/references/recovery.md
+    - packages/context/tests/runtime/transaction.test.ts
 ---
 
 <a id="ctx-recovery"></a>
@@ -110,6 +112,8 @@ already mismatched. Trust here means exact snapshot recovery, not current source
 <a id="ctx-resume"></a>
 ## Resume
 
+A resume may complete or roll back a directory switch. For a read-only request report the phase without acting.
+For an authorized continuation use [Recovery](../../../packages/context/src/skills/context/references/recovery.md).
 `transaction.resume` re-acquires the lock only if it is absent; a foreign lock yields `active_run` or `manual_recovery`.
 Then it dispatches on phase: `staged` re-stages a missing candidate, `validated` re-proves and returns
 `ready_for_review` (or `candidate_stale`), `committing` and `recovery_required` enter `recoverCommitting`, and terminal

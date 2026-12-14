@@ -21,6 +21,8 @@ code:
     - packages/context/README.md
     - packages/context/aaplugin.config.ts
     - packages/context/src/skills/context/SKILL.md
+    - packages/context/prompts.md
+    - packages/context/src/commands/update.md
 ---
 
 <a id="ctx-context"></a>
@@ -90,6 +92,7 @@ For reading and protocol changes use this table. For writes and distribution, go
 |---|---|---|
 | Delegate an investigation or record feedback | [Role Brief](design/roles-and-briefs.md#ctx-brief) and [feedback matching](design/capabilities.md#ctx-feedback) | [Host obligations](design/enforcement-boundary.md#ctx-host-duties) |
 | Deliver or verify a host integration | [Packaging](design/packaging.md#ctx-configuration) and [role delivery](design/packaging.md#ctx-roles) | [Build checks](manual/build-and-acceptance.md#ctx-gates), [risk coverage](design/verification-and-gaps.md#ctx-runtime-tests) and [real sessions](manual/build-and-acceptance.md#ctx-host-sessions) |
+| Change the prompts or investigate unexpected writes | [Intent and authority](design/roles-and-briefs.md#ctx-routing) and [role handoffs](design/roles-and-briefs.md#ctx-handoffs) | [Measure actual prompt files](manual/build-and-acceptance.md#ctx-prompt-cost) and [verify behavior](design/verification-and-gaps.md#ctx-prompt-tests) |
 
 <a id="ctx-reading"></a>
 ## Bounded use of a package Domain

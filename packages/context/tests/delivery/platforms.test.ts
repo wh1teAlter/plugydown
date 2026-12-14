@@ -7,9 +7,12 @@ import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { runProject } from '@aaplugin/kit'
+import { Ajv2020 } from 'ajv/dist/2020.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import deliveries from '../../delivery.json' with { type: 'json' }
+import runtimeSchema from '../../public/schemas/runtime.schema.json' with { type: 'json' }
+import { verifyPrompts } from '../../scripts/prompts.js'
 import { codexPluginRoot, snapshot, verifyDelivery } from '../../scripts/verify-delivery.js'
 import { SERVICE_DOMAIN, SERVICE_GUIDE, writeContext } from '../runtime/fixture.js'
 
@@ -173,6 +176,47 @@ describe('published six-platform Context delivery', () => {
         .toBe(['claude-code', 'cursor', 'antigravity', 'opencode'].includes(platform) ? 'native' : 'transform')
     }
     expect(compatibility.every(entry => entry.level === 'native' || entry.level === 'transform')).toBe(true)
+  })
+
+  it('measures real delivered Markdown per route and counts shared role resources once', async () => {
+    // 兼容基线来自 0.10.0 完整安装单元的主 Skill 和 runtime.md。
+    const previousReadBytes = 12099 + 23847
+    // 保留本次平台元数据，不能只测量源码或文件数。
+    const unit = await codexPluginRoot(path.join(root, 'dist/codex/marketplace'))
+    // 用正式 Schema 验证随指南交付的请求与响应。
+    const conforms = new Ajv2020({ strict: true }).compile(runtimeSchema)
+    const actual = await verifyPrompts(root, unit, 'codex', conforms)
+    // 比较完整必读材料，不把单个核心文件当作完整任务开销。
+    const base = path.join(unit, 'skills/context')
+    const expected = (await Promise.all(['SKILL.md', 'references/runtime.md', 'references/reading.md'].map(file => fs.readFile(path.join(base, file)))))
+      .reduce((sum, file) => sum + file.length, 0)
+    expect(actual.required.Read?.bytes).toBe(expected)
+    expect(actual.required.Read?.estimatedTokens).toBe(Math.ceil(expected / 3))
+    expect(expected).toBeLessThan(previousReadBytes)
+    expect(actual.required['Upgrade preview']!.inputs).not.toContain('references/transaction.md')
+    expect(actual.deep['Upgrade apply']!.inputs).toEqual(expect.arrayContaining(['update', 'recorder', 'investigator', 'references/roles.md']))
+    expect(actual.deep.Migrate!.inputs).not.toContain('recorder')
+    expect(actual.deep.Update!.inputs).not.toContain('references/upgrade.md')
+    for (const row of Object.values(actual.deep))
+      expect(row.inputs).toEqual([...new Set(row.inputs)])
+  })
+
+  it('detects missing references and invalid examples without touching built output', async () => {
+    // 最小故障夹具只改变临时输入，正式目录和构建产物保持不变。
+    const fixture = await fs.mkdtemp(path.join(root, 'bad-prompt-'))
+    // 只使用当前测试拥有的临时源输入。
+    const source = path.join(fixture, 'src/skills/context')
+    await fs.cp(path.join(root, 'src/skills/context'), source, { recursive: true })
+    const conforms = new Ajv2020({ strict: true }).compile(runtimeSchema)
+    // 检查前置路径与 Schema 的失败分支，不需要构造平台清单。
+    const check = () => verifyPrompts(fixture, path.join(fixture, 'src'), 'codex', conforms)
+    // 分别注入不合法的格式代号和不存在的指南路径。
+    const file = path.join(source, 'references/runtime.md')
+    const original = await fs.readFile(file, 'utf8')
+    await fs.writeFile(file, original.replace('"format":1', '"format":2'))
+    await expect(check()).rejects.toThrow(/must be equal to constant/)
+    await fs.writeFile(file, original.replace('](reading.md)', '](missing.md)'))
+    await expect(check()).rejects.toThrow(/Missing prompt: references\/missing/)
   })
 
   it('validates and preserves bytes, modes and reports on repeated builds and platform expansion', async () => {

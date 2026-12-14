@@ -14,6 +14,8 @@ code:
     - packages/context/src/runtime/document.ts
     - packages/context/src/runtime/graph.ts
     - packages/context/public/schemas/document.schema.json
+    - packages/context/src/skills/context/references/writing.md
+    - packages/context/src/runtime/markdown.ts
 ---
 
 <a id="ctx-grammar"></a>
@@ -110,7 +112,7 @@ Relations carry meaning that the Runtime cannot check:
 *only* thing they see about a Document they did not select. A description that does not let a reader decide whether to
 open the body has failed at its job.
 
-Use [the shared authoring guide](../../../packages/context/src/skills/context/references/upgrade.md) for Init
+Use [the shared authoring guide](../../../packages/context/src/skills/context/references/writing.md) for Init
 and Update. Route a question from domain.md to the owning section. State when the rule applies, what to do,
 why, which exceptions change the answer, and where to verify it. Use a decision table for real branches only.
 Keep a short answer short. Preserve policy and rationale when linking to an executable check.

@@ -17,6 +17,24 @@ Plugydown Context 为 AI 编码助手提供可路由、可验证、可收敛的�
 产品支持 Claude Code、Codex、Cursor、Antigravity、OpenCode 与 Pi。Investigator 建立工程事实，Reflector 整理可复用的临时反馈，
 Recorder 是 transaction candidate 的唯一语义作者；Main Assistant 负责授权边界和最终批准。
 
+## 如何发起任务
+
+用户只需说明任务和范围。Codex、Antigravity 的推荐入口分别面向只读调查、初始化和无写入的升级预览。
+从主 Skill 发起自然语言请求和执行宿主命令共用同一份工作流。指定“先不写入”时只做盘点，
+不会开始 dry run、写入 Feedback 或恢复已有事务。
+
+| 我想做什么 | 可以直接发送 |
+|---|---|
+| 了解项目 | 用 Context 找出当前任务的约束、例外和实现依据，注明未核实项。 |
+| 初始化 | 根据真实代码和测试初始化最小完整的 Context，保留外部规则。 |
+| 日常维护 | 根据本次变更更新受影响的 Context 文档，保留已有决定并验证来源。 |
+| 知识审查 | 只读检查过时、冲突、重复和缺少证据的内容，说明影响和修正建议。 |
+| 收敛预览 | 列出可合并内容、独有知识的去向和来源覆盖，先不执行 Prune。 |
+
+主 Skill 先检查仓库状态和授权，再按任务选择指南。普通读取不会要求加载事务流程、角色定义或升级示例。
+角色沿用七项 Brief，交接使用各角色的六项输出。交接结果只在会话中传递，正式反馈文件仍遵守原有五节格式。
+结构说明、计量方法和行为验收边界见 `prompts.md`。使用完整交付单元，勿混用不同版本的命令与指南。
+
 ## 章节与原位升级
 
 在安装了兼容插件的仓库里，可以直接提出以下两次请求。第二次请求应明确选定范围。
@@ -29,8 +47,9 @@ Recorder 是 transaction candidate 的唯一语义作者；Main Assistant 负责
 短文可继续使用普通标题。原位重组复用 Update 的候选、复核、审批和恢复，安装不改变知识树。
 旧格式请先单独授权 Migrate。首次 Init 与日常 Update 使用同一写法。
 
-- 任务流程、最小示例和失败恢复见 `src/skills/context/references/upgrade.md`。
-- 协商、章节坐标、合法请求与响应见 `src/skills/context/references/runtime.md`。
+- 从 `src/skills/context/references/runtime.md` 定位调用入口和能力协商。章节坐标见同目录 `reading.md`。
+- 原位计划见 `upgrade.md`，执行条件见 `src/commands/update.md`。最小示例见 `writing.md`。
+- 完整请求响应与映射示例见 `examples.md`，事务和故障处理分别见 `transaction.md` 与 `recovery.md`。
 - 设计、兼容矩阵和基准结果见 `sections.md`。
 - 在仓库根构建后运行 `pnpm --filter @plugydown/context bench:sections` 可复现两套隔离样例。
 - 消费端以业务仓库为 cwd，运行交付单元内的 `node "$UNIT/integrations/sections.mjs"` 做可选只读检查。
@@ -179,7 +198,7 @@ Pi 原生支持 npm，但本产品保持私有源码包和 Git release 分支发
 | Pi | 从宿主提供给模型的 Skill 文件路径解析 |
 
 调用 `node "<绝对 Runtime 路径>"` 时保持 cwd 为业务仓库根。不要假定 hooks 中的 `${PLUGIN_ROOT}` 等变量
-在普通 Skill 正文或任意 shell 中也会展开。Runtime 的唯一调用协议见随 Skill 交付的 `references/runtime.md`。
+在普通 Skill 正文或任意 shell 中也会展开。Runtime 的调用入口见随 Skill 交付的 `references/runtime.md`，按主 Skill 路由选读操作指南。
 六个宿主在会话启动时从最近的 Git 仓库或工作树根目录发现 `context/`，在 Git 仓库外使用启动目录。
 Cursor 优先使用明确的工作目录。缺少工作目录时，仅有一个工作区根目录才自动查询，否则提示先选择工作区。
 发现知识库后只读查询一次 `frontier.query`（深度 1），在 4 KiB 内提供领域 ID 和简介。空间不足时先保留 ID，
@@ -222,7 +241,7 @@ merge driver、hook 或 AI 才能正确判断；不同文档更新不会再争�
 {"protocol":"plugydown.context.runtime","format":1,"capability":"confirmation.check","input":{"scope":{"kind":"repository"},"explain":true}}
 ```
 
-完整 API、计数、分页、Git evidence、批准和恢复规则见 [Runtime reference](src/skills/context/references/runtime.md)。
+从 [Runtime reference](src/skills/context/references/runtime.md) 进入对应指南。计数与 CI 规则见 `audit.md`，Git 证据和批准见 `transaction.md`。
 只读检查不修改正式文件。全仓 CI 必须消费全部分页并核对范围与计数，不能只看进程退出码或 status=success。
 `exact_basis` 要求所有输入 matched；`content_guard` 允许已确认正文的来源单独漂移，但仍拒绝无效来源和
 第三正文。具体强度由业务仓库明确选择；本插件升级不自动改业务 CI。
@@ -307,6 +326,8 @@ pnpm validate
 pnpm inspect
 pnpm verify:delivery
 ```
+
+构建后运行 `pnpm --silent --filter @plugydown/context run bench:prompts`，按六种分发物统计各任务的必读字节与估算 tokens。
 
 AAPlugin 是唯一 builder；`dist/` 只由其公共命令产生。
 

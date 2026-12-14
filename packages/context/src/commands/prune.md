@@ -1,5 +1,5 @@
 ---
-description: Converge Plugydown Context without losing unique knowledge or source coverage.
+description: Converge authorized Context knowledge while preserving unique facts and source coverage.
 requires:
   skills:
     - context
@@ -7,22 +7,36 @@ requires:
 
 # Prune Plugydown Context
 
-Load the Context Operating Skill first and follow its Runtime, status, Role Brief, approval, and reporting rules.
+## Goal
 
-1. Call `repository.inspect`; continue only from structurally ready Context with readable sources or resume the active run. Prune is always
-   Deep. Check confirmations in the affected scope; unmatched inputs require evidence review, not a Repair step.
-2. Call `growth.measure`. Treat duplicate, fragmented, orphaned, and concentrated results only as review candidates.
-3. An Investigator verifies unique constraints, decisions, procedures, Reflections, relations, and hard source
-   coverage. Every merge, move, rewrite, split, or deletion needs an explicit survival location.
-4. Begin `prune/deep`. Give one Recorder a `converge` Role Brief and allow writes only in the complete candidate. Do
-   not create an archive, remove content merely by age, or promote Feedback.
-5. Validate the candidate and compare explainable before/after metrics. An Investigator performs semantic review; the
-   Main Assistant approves the unchanged candidate/source fingerprints and commits.
-6. Report status, scope, each convergence change, preserved coverage, before/after metrics, fingerprints, validation,
-   review, commit, and recovery outcome. Unaccounted unique knowledge makes the result `incomplete`.
+Consolidate verified duplication without losing decisions, exceptions, evidence or required reading paths.
 
-Prune updates the convergence baseline only. It retains historical confirmation files, even for deleted Documents; it
-does not turn unrelated unmatched inputs into confirmed ones or advance the repository baseline.
+## Preconditions
 
-Later centralized Compact may evict some historical confirmations under its own maintenance authorization. Prune itself
-does not perform that eviction; independent branch cleanup would reintroduce Git conflicts.
+Load the Context Operating Skill. Use **Prune preview** for analysis only. Use **Prune** only with explicit
+scope, ready Context, readable sources and Deep review. Keep confirmation retention separate.
+
+## Decision Table
+
+| Observation | Action |
+|---|---|
+| Preview, growth hints or suspected similarity | Report possible changes under Audit. Stop before staging |
+| Missing evidence, unique facts without a destination or unresolved ownership | Preserve originals and report incomplete coverage |
+| Verified convergence within scope | Follow Writing and Transaction. Preserve every covered source path |
+
+## Procedure
+
+1. Check scoped confirmations and growth.measure. Have Investigator trace unique facts, procedures, Reflections,
+   relations and source coverage for every merge, move, rewrite, split or deletion.
+2. Begin prune in deep mode. Assign one Recorder in converge mode. Preserve all destinations in the candidate.
+   Never archive content to hide growth, delete by age, promote Feedback or evict confirmations.
+3. Validate the complete candidate. Review the before and after evidence with Investigator and follow the
+   shared approval and commit procedure. Only the convergence baseline advances.
+
+## Output
+
+List changes, survival locations, before and after metrics, source coverage, exceptions and residual risks.
+
+## Completion criteria
+
+Check graph, links and retained coverage. Unexplained loss blocks approval. Unrelated mismatches remain visible.

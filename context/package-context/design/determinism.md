@@ -21,6 +21,9 @@ code:
     - packages/context/src/runtime/transaction.ts
     - packages/context/tests/delivery/platforms.test.ts
     - pnpm-workspace.yaml
+    - packages/context/scripts/prompts.ts
+    - packages/context/src/runtime/sections.ts
+    - packages/context/tests/runtime/sections.test.ts
 ---
 
 <a id="ctx-determinism"></a>
@@ -40,8 +43,9 @@ transaction plane starts reporting spurious staleness.
 - `stableJson` emits 2-space indentation and exactly one trailing LF. Used for stdout, for metadata/confirmation files, and for the
   transaction manifest.
 - `compactJson` emits no whitespace. Used for hashes and cursors, so a formatting change can never alter a hash.
-- `compareCodeUnits` compares by UTF-16 code unit (`left < right`), never by locale. Every sort in the Runtime routes
-  through it. Locale-aware comparison would make output depend on the machine.
+- `compareCodeUnits` compares by UTF-16 code unit (`left < right`), never by locale. Canonical keys and result lists
+  use code-unit order. Some fixed key-set checks use JavaScript's default string sort, which follows the same
+  order. Locale-aware comparison would make output depend on the machine.
 
 <a id="ctx-normalization"></a>
 ## Text normalization
@@ -139,3 +143,7 @@ does not change the separate Context fingerprint boundary described above.
 Byte-equivalence is mandated by `AGENTS.md`. The exact registry catalog in `pnpm-workspace.yaml` makes a builder upgrade
 explicit; deterministic comparison proves consistency for the selected source and dependency versions, not invariance
 across upgrades. See [delivery verification](verification-and-gaps.md#ctx-delivery) for the automated checks and unexecuted host sessions.
+
+The [prompt report](../../../packages/context/scripts/prompts.ts) also uses stable installation-relative
+input names, deduplicated files and UTF-8 byte counts. Its estimates exclude elapsed time and model output.
+Changing a package release can invalidate a section snapshot without changing the format or a record key.

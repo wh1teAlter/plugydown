@@ -13,6 +13,7 @@ code:
   paths:
     - packages/context/src/runtime/repository.ts
     - packages/context/src/skills/context/references/runtime.md
+    - packages/context/src/skills/context/references/transaction.md
 ---
 
 <a id="ctx-git"></a>
@@ -58,7 +59,8 @@ is `GIT_EVIDENCE_UNKNOWN_FILE` — extra files are refused rather than ignored, 
 cannot be silently consumed.
 
 The host commands that produce these bytes are documented in
-[the installed Runtime reference](../../../packages/context/src/skills/context/references/runtime.md). The two `.bin` files are NUL-delimited and must not be
+[the transaction guide](../../../packages/context/src/skills/context/references/transaction.md).
+Pure reading and upgrade previews never collect a new leaf. The two `.bin` files are NUL-delimited and must not be
 decoded, line-split, trimmed, or rewritten by the host.
 
 <a id="ctx-parsing"></a>

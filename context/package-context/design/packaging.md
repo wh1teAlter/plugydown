@@ -22,6 +22,9 @@ code:
     - packages/context/src/hooks/session-start/hook.ts
     - packages/context/scripts/verify-delivery.ts
     - .github/workflows/release.yml
+    - packages/context/scripts/prompts.ts
+    - packages/context/src/skills/context/references/runtime.md
+    - packages/context/tests/delivery/platforms.test.ts
 ---
 
 <a id="ctx-packaging"></a>
@@ -68,6 +71,10 @@ Release and acceptance select units through [delivery.json](../../../packages/co
 The mapping chooses a complete built unit for `release-<platform>`. Publication preserves its bytes, modes, hidden
 directories, and licenses. OpenCode's unit is a business-repository overlay; Pi's generated package is installed from
 Git, without an npm product release.
+
+Codex and Antigravity share the read, Init and read-only upgrade preview prompts in the build configuration.
+The [Skill routes](roles-and-briefs.md#ctx-routing) cover additional natural-language requests.
+Changing a recommendation never changes transaction authority.
 
 <a id="ctx-entry"></a>
 ### One explicit Runtime entry
@@ -171,7 +178,10 @@ Check [simulated host callbacks](../../../packages/context/tests/delivery/platfo
 
 The platform-neutral Public inputs copy document, meta, confirmation and runtime JSON Schemas and
 the integrations directory verbatim. The latter carries retention templates, the checker and the isolated
-upgrade example. Runtime and upgrade references travel with the Context Skill.
+upgrade example. The main Skill and all linked guides travel together.
+The [locator](../../../packages/context/src/skills/context/references/runtime.md) maps each host to its installed command bodies.
+The [prompt checks](../../../packages/context/scripts/prompts.ts) follow those paths and compare each command
+body with its canonical source after removing platform metadata.
 The [delivery verifier](../../../packages/context/scripts/verify-delivery.ts) checks these resources in the
 actual units and validates JSON examples. The [release workflow](../../../.github/workflows/release.yml)
 publishes the complete mapped units. See [Schema coverage](verification-and-gaps.md#ctx-schemas).

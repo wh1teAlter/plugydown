@@ -28,7 +28,7 @@ Setext 语义。AAPlugin 打包并交付第三方许可证。没有第二套渲�
    常见标题片段只提供导航提示。主机特有 slug、非标准 HTML 和未明确标注的业务区仍需人工核对。
 4. 按原文顺序去除重叠区间，复用 `paginate`、`encodeCursor`、`decodeCursor`。
    新视图额外绑定发布版本、输入、预算和投影。完整项和元数据一起计价。
-   目录与正文成本分别报告，详见 `src/skills/context/references/runtime.md`。
+   目录与正文成本分别报告，详见 `src/skills/context/references/reading.md`。
 
 原生读取按需解析选中的文档和实际片段目标。调用仍使用原有正式树扫描，版本或整树变化会保守地使旧定位失效。
 升级盘点为发现范围外调用者会检查整树、全部声明来源以及明确指定的外部文件。分页减少传输量，
@@ -45,7 +45,8 @@ Setext 语义。AAPlugin 打包并交付第三方许可证。没有第二套渲�
 通用事务没有增加隐式升级门禁。主助手必须取齐检查结果，完整核读原文、候选、证据和角色意见，
 对照验证指纹并在现有事务内批准。这样既能对原位重组提出额外条件，又保留未采用推荐写法仓库的普通 Update。
 执行期间由事务保证锁、来源和原树新鲜度，失败按 resume 处理。成功后撤销需在当前树上反向应用经审阅的改动，
-保留并发修改和历史确认。步骤、上手指令和失败示例见 `src/skills/context/references/upgrade.md`。
+保留并发修改和历史确认。计划见 `src/skills/context/references/upgrade.md`，执行步骤见 `src/commands/update.md`，
+上手指令和失败示例见 `src/skills/context/references/examples.md`。
 
 ## 可复现实验
 

@@ -24,6 +24,9 @@ code:
     - packages/context/src/skills/context/references/runtime.md
     - packages/context/tests/runtime/confirmation.test.ts
     - packages/context/tests/runtime/migration.test.ts
+    - packages/context/src/skills/context/references/audit.md
+    - packages/context/src/skills/context/references/transaction.md
+    - packages/context/src/skills/context/references/recovery.md
 ---
 
 <a id="ctx-migration"></a>
@@ -36,7 +39,8 @@ or hash computation as semantic review.
 <a id="ctx-after-merge"></a>
 ## Current-layout workflow
 
-1. Call repository.inspect and resume any active transaction. Correct invalid structure or damaged records explicitly.
+1. Call repository.inspect. For a read-only check report an active run without advancing it. For an authorized
+   continuation follow [Recovery](../../../packages/context/src/skills/context/references/recovery.md). Diagnose invalid structure or damaged records explicitly.
 2. Check the task's Document/Domain/path scope with confirmation.check and explain enabled. Follow its cursor when needed.
 3. A matched tuple needs no bookkeeping update. An unmatched tuple needs targeted review, not automatic rewriting.
    documentContentKnown distinguishes source-only drift from a body/front-matter combination not previously confirmed.
@@ -91,7 +95,8 @@ Migration rollback reports backup_restored with MIGRATION_ROLLED_BACK and restor
 no trusted copy retain the existing manual recovery rules. Never hand-edit machine records or replace source hashes with
 sentinels to obtain a passing check.
 
-A successful check is not a CI policy verdict. A consumer must validate format, repository scope, summary and all pages.
+Apply the [Audit policy](../../../packages/context/src/skills/context/references/audit.md) independently of request status.
+A consumer must validate format, repository scope, summary and all pages.
 An exact-basis policy requires all Documents matched; a content-guard policy may allow source-only drift but must still
 reject invalid sources and previously unconfirmed content. The business repository explicitly chooses its policy.
 
