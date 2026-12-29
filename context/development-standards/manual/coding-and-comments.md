@@ -26,8 +26,14 @@ code:
 Check [the contributor rules](../../../AGENTS.md) before editing. The [ESLint configuration](../../../eslint.config.mjs)
 and [shared TypeScript configuration](../../../tsconfig.base.json) enforce only part of this contract.
 
+<a id="ctx-procedure"></a>
+## Coding, commenting and change-safety procedure
+
+Apply the toolchain, comment, and Git-safety requirements below to every source file, script, configuration module,
+and test helper change across the workspace.
+
 <a id="ctx-tools"></a>
-## Code and tooling
+### Code and tooling
 
 Use Node.js 24+ and ESM. Use pnpm workspace/catalog, `@antfu/eslint-config` for lint and formatting, Vitest for tests,
 and `tsc --noEmit` for type checks. The root ESLint configuration selects single quotes and no semicolons, disables
@@ -42,7 +48,7 @@ see [prohibited workarounds](../../engineering/design/aaplugin-boundaries.md#ctx
 [framework-gap procedure](../../engineering/design/aaplugin-boundaries.md#ctx-gaps).
 
 <a id="ctx-comments"></a>
-## Chinese comment contract
+### Chinese comment contract
 
 The requirements apply to source, scripts, configuration code and test helpers:
 
@@ -65,7 +71,7 @@ For comment-only work, preserve code behavior and test fixtures. Comparing non-c
 edits; it complements type checking and the applicable repository verification gates.
 
 <a id="ctx-git-safety"></a>
-## Change safety
+### Change safety
 
 Use Conventional Commits. Preserve existing staged and unstaged user changes; do not overwrite them with `reset`,
 `checkout` or `clean`. Keep `.scratch/` and `packages/*/dist/` out of version control. Do not modify generated output to
@@ -73,3 +79,17 @@ make a test or installation pass.
 
 For a branch with staged work, compare both the index and the working tree before and after the edit.
 A successful Context transaction changes files in the working tree. Git staging and committing require their own authority.
+
+<a id="ctx-acceptance"></a>
+<a id="ctx-evidence"></a>
+## Observable completion and authoritative sources
+
+A change satisfies this guide when `pnpm lint` and `pnpm typecheck` pass without emitting delivery bytes, every new or
+modified declaration and business-meaningful local variable meets the Chinese comment contract through direct review
+(not lint alone), comment-only edits preserve non-comment syntax and test fixtures, and both the Git index and working
+tree retain all unrelated user modifications.
+
+Verify requirements against [AGENTS.md](../../../AGENTS.md), [eslint.config.mjs](../../../eslint.config.mjs),
+[tsconfig.base.json](../../../tsconfig.base.json), [package.json](../../../package.json), and
+[pnpm-workspace.yaml](../../../pnpm-workspace.yaml). Run the full gate sequence in
+[testing and validation](testing-and-validation.md#ctx-procedure) before concluding.

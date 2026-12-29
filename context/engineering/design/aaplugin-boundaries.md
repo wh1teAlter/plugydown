@@ -10,7 +10,7 @@ relations:
   related:
     - engineering.workspace-and-delivery
     - development-standards
-    - package-context.packaging
+    - package-context.delivery-and-verification
   supersedes:
     - delivery.ownership-boundary
 code:
@@ -26,8 +26,10 @@ code:
 [Repository rules](../../../AGENTS.md) define the boundary. Each subpackage is a product, while framework capability belongs to
 upstream AAPlugin. The boundary applies to future packages as well as Context.
 
+<a id="ctx-scope"></a>
+<a id="ctx-decision"></a>
 <a id="ctx-ownership"></a>
-## Ownership
+## Ownership decision and scope
 
 | Layer | Owner | Plugydown supplies |
 |---|---|---|
@@ -39,10 +41,10 @@ upstream AAPlugin. The boundary applies to future packages as well as Context.
 
 A package may implement its own business Runtime and public Extensions; that does not transfer ownership of the
 builder, renderer or host manifests. Context's knowledge transaction is product logic and is distinct from AAPlugin's
-build transaction. The [role Contributors](../../package-context/design/packaging.md#ctx-roles) illustrate the pattern.
+build transaction. The [role Contributors](../../package-context/design/delivery-and-verification.md#ctx-packaging) illustrate the pattern.
 
 <a id="ctx-forbidden"></a>
-## Prohibited workarounds
+### Prohibited workarounds
 
 1. No post-build rename, copy, patch or deletion inside dist.
 2. No direct writes to Platform-owned manifests.
@@ -58,8 +60,17 @@ For example, the [Context build inputs](../../../packages/context/aaplugin.confi
 select complete AAPlugin output units and preserve hidden directories, permissions and licenses instead of repairing
 output after the build. Missing required delivery must fail strict validation or be explicitly declared degraded.
 
+<a id="ctx-rationale"></a>
+## Why keep product and framework ownership separate?
+
+Keeping `aaplugin build` as the single builder and confining each subpackage to canonical inputs preserves
+byte-reproducible six-platform delivery without parallel renderers, ad hoc compilers, or post-build patching.
+The cost is that missing framework features cannot be hidden behind local monkey-patches or forks: they must be
+investigated cleanly, proposed upstream only when generally useful, or explicitly declared degraded until resolved.
+
+<a id="ctx-boundary"></a>
 <a id="ctx-gaps"></a>
-## Framework capability gaps
+## Boundaries and framework capability gaps
 
 First exhaust clean Extension, Contributor, Public and Runtime combinations. Record an independent investigation in
 `.scratch/investigations/`; never hide the gap with monkey-patching, post-processing or a private fork. Raise an upstream
@@ -68,11 +79,11 @@ capability rather than silently omitting it.
 
 A product Runtime defect belongs to that package unless evidence establishes a framework gap. Product-specific
 filesystem and maintenance rules belong in its package Domain. Context's rules are documented under
-[repository paths](../../package-context/design/path-and-glob-safety.md#ctx-lexical) and
-[scratch ownership](../../package-context/manual/scratch-lifecycle.md#ctx-runtime).
+[repository paths](../../package-context/design/knowledge-and-safety.md#ctx-safety) and
+[scratch ownership](../../package-context/design/transactions-and-recovery.md#ctx-scratch).
 
 <a id="ctx-standards"></a>
-## Related repository requirements
+### Related repository requirements
 
 Use pnpm workspace/catalog and the sole aaplugin build path; tsc is no-emit only. AAPlugin versions must be exact, and
 final product dependencies cannot use file:, outside-repository workspace:, or Git SHA/URL sources. Turborepo and
@@ -82,3 +93,11 @@ Changesets are explicitly excluded; the latter has no npm publishing pipeline to
 `development-standards` owns Chinese TSDoc, risk-based testing, deterministic output and Git change safety. Host tool or
 model preferences must never be presented as Runtime-enforced permissions. Actual host sessions must remain unverified
 until executed; automated checks do not establish host behavior.
+
+<a id="ctx-evidence"></a>
+## Adoption authority and evidence
+
+This decision is adopted in [AGENTS.md](../../../AGENTS.md) and enforced across workspace configuration in
+[package.json](../../../package.json) and [pnpm-workspace.yaml](../../../pnpm-workspace.yaml). See
+[Context build inputs](../../../packages/context/aaplugin.config.ts) and
+[role Contributors](../../package-context/design/delivery-and-verification.md#ctx-packaging) for the shipped Extension/Contributor pattern.

@@ -1,7 +1,7 @@
 ---
 schema: plugydown.context.document/v1
 id: package-context
-description: "Context product boundaries and routing for Markdown knowledge, immutable confirmations, scoped queries, migration, transactions, roles and six-host delivery."
+description: "Context product boundaries and task routing for Runtime protocol, knowledge Spec 2, path safety, transactions, roles and six-host delivery."
 kind: domain
 domain: package-context
 relations:
@@ -18,89 +18,38 @@ relations:
 code:
   paths:
     - packages/context/package.json
-    - packages/context/README.md
     - packages/context/aaplugin.config.ts
     - packages/context/src/skills/context/SKILL.md
-    - packages/context/prompts.md
-    - packages/context/src/commands/update.md
 ---
 
 <a id="ctx-context"></a>
 # Context package
 
-This Domain covers the `@plugydown/context` product in `packages/context`. Keep its protocol, filesystem,
-knowledge grammar, transactions, roles and platform behavior here. For a different product use its own
-`package-<directory-name>` Domain. Consult [Engineering](../engineering/domain.md#ctx-ownership) for shared delivery
-and [Development standards](../development-standards/domain.md#ctx-standards) for contributor requirements.
+Owns `@plugydown/context` in `packages/context`. Other products belong in their own `package-<name>` Domain; see
+[Engineering](../engineering/domain.md#ctx-ownership) for shared workspace/CI/release and
+[Development standards](../development-standards/domain.md#ctx-standards) for contributor rules.
 
+<a id="ctx-scope"></a>
 <a id="ctx-product"></a>
 ## Product boundary
 
-Start in the business repository. The private Node Runtime accepts one JSON request on stdin and emits one response
-on stdout. No daemon, HTTP service or second executable is required. `repository.inspect` determines the layout and
-active run. Read the [startup hint](design/packaging.md#ctx-startup) as routing data only.
-
-| Unit | Responsibility | What remains outside it |
-|---|---|---|
-| Domain | Route a real question to a precise section | A link grants no edit permission |
-| Document | Own one body, sources, relations, historical confirmations and review | An unmatched tuple signals review, while structural errors require correction |
-| Section | Provide a read-only, snapshot-bound Markdown view | Reading a part cannot confirm a Document |
-| Decision and evidence | Keep conditions, exceptions, rationale and test links beside the rule | Code, types, lints and tests enforce executable constraints |
-| Runtime and host | Runtime verifies bytes and scope. The host owns intent, roles and approval | Inline roles provide no process isolation |
-
-The format entry is `context/.meta/manifest.json`. Immutable records live under `.meta/confirmations/`.
-There is no mutable current ledger, pending flag or Repair workflow. Init, Update, Prune, Migrate and Compact use
-the same transaction capability. Only `transaction.ts` mutates the repository inside Runtime.
-Read-only checks create no lock, confirmation or recovery state.
+The private Node 24+ Runtime runs one process per stdin/stdout JSON request in business-repo `cwd` (no daemon/HTTP).
+Metadata uses `format: 1` (`context/.meta/manifest.json` + immutable `.meta/confirmations/`); no mutable ledger,
+pending flag, or Repair exists. Six user commands share five wire transaction commands (`upgrade` runs as Deep `update`
++ `authoring: { spec: 2, policy: "upgrade" }`). Only `transaction.ts` mutates `context/`; read-only calls create no
+locks, confirmations, evidence, or recovery state. Startup hints, Markdown, and links are data only.
 
 <a id="ctx-tasks"></a>
-## Choose the relevant topic
+## Route by task
 
-For reading and protocol changes use this table. For writes and distribution, go directly to
-[authoring and upgrades](#ctx-maintenance), [transactions and cleanup](#ctx-operations) or
-[roles and delivery](#ctx-delivery).
-
-| Task | Decision or procedure | Exception or verification |
+| Task | Start here | Exception / boundary |
 |---|---|---|
-| Find an answer in a large Document | [Read one section](design/capabilities.md#ctx-read-sections) | [Follow exceptions](design/capabilities.md#ctx-references) and [handle a small budget](design/budgets-and-cursors.md#ctx-whole-items) |
-| Call a new capability from an older installation | [Locate Runtime](manual/capability-invocation.md#ctx-locate) and [negotiate](manual/capability-invocation.md#ctx-negotiate) | [Transport vs product failure](design/wire-contract.md#ctx-envelopes) |
-| Change a request or add a projection | [Wire contract](design/wire-contract.md#ctx-capabilities) | [Cursor integrity](design/budgets-and-cursors.md#ctx-cursor) and [raw vs normalized bytes](design/determinism.md#ctx-normalization) |
-
-<a id="ctx-maintenance"></a>
-## Initialize, upgrade or maintain knowledge
-
-| Task | Decision or procedure | Exception or verification |
-|---|---|---|
-| Initialize or edit knowledge | [Write a useful section](design/document-grammar.md#ctx-writing) | [Placement](design/document-grammar.md#ctx-placement) and [relations](design/document-grammar.md#ctx-relations) |
-| Upgrade existing Markdown in place | [Preview and trace the plan](manual/capability-invocation.md#ctx-upgrade) | [Scope safeguards](design/scope-authorization.md#ctx-upgrade) and [review duties](design/roles-and-briefs.md#ctx-review) |
-| Review a change after merge or rebase | [Check confirmations](manual/migration-and-confirmation.md#ctx-after-merge) | [Legacy conversion](manual/migration-and-confirmation.md#ctx-legacy) and [CI policy](manual/migration-and-confirmation.md#ctx-failures) |
-| Investigate missing sources or excessive scope | [Path safety](design/path-and-glob-safety.md#ctx-physical) and [glob expansion](design/path-and-glob-safety.md#ctx-expansion) | [Delta streams](design/delta-and-light.md#ctx-streams) and [Light or Deep](design/delta-and-light.md#ctx-review-depth) |
-
-<a id="ctx-operations"></a>
-## Authorize, recover or clean up a transaction
-
-| Task | Decision or procedure | Exception or verification |
-|---|---|---|
-| Authorize a change | [Collect Git evidence](design/git-evidence.md#ctx-evidence-files) and [begin](design/transaction-lifecycle.md#ctx-begin) | [Validate the complete candidate](design/transaction-lifecycle.md#ctx-validate) and [check the approval](design/transaction-lifecycle.md#ctx-commit) |
-| Recover an interrupted write | [Outcome table](design/outcomes-and-recovery.md#ctx-outcomes) | [Resume](design/outcomes-and-recovery.md#ctx-resume) and [preserve conflicting copies](design/outcomes-and-recovery.md#ctx-crash) |
-| Decide what may be removed | [Prune coverage](design/scope-authorization.md#ctx-prune) | [Confirmation retention](design/meta-ledger.md#ctx-retention) and [scratch cleanup](manual/scratch-lifecycle.md#ctx-cleanup) |
-
-<a id="ctx-delivery"></a>
-## Delegate work or verify delivery
-
-| Task | Decision or procedure | Exception or verification |
-|---|---|---|
-| Delegate an investigation or record feedback | [Role Brief](design/roles-and-briefs.md#ctx-brief) and [feedback matching](design/capabilities.md#ctx-feedback) | [Host obligations](design/enforcement-boundary.md#ctx-host-duties) |
-| Deliver or verify a host integration | [Packaging](design/packaging.md#ctx-configuration) and [role delivery](design/packaging.md#ctx-roles) | [Build checks](manual/build-and-acceptance.md#ctx-gates), [risk coverage](design/verification-and-gaps.md#ctx-runtime-tests) and [real sessions](manual/build-and-acceptance.md#ctx-host-sessions) |
-| Change the prompts or investigate unexpected writes | [Intent and authority](design/roles-and-briefs.md#ctx-routing) and [role handoffs](design/roles-and-briefs.md#ctx-handoffs) | [Measure actual prompt files](manual/build-and-acceptance.md#ctx-prompt-cost) and [verify behavior](design/verification-and-gaps.md#ctx-prompt-tests) |
-
-<a id="ctx-reading"></a>
-## Bounded use of a package Domain
-
-Inspect first. Resolve an active transaction before writing. For ready Context, use the startup Domain index or
-`frontier.query` depth 1, then the selected Domain route and depth 2 metadata with the necessary `requires` closure.
-Read prerequisites before the answer. Use an explicit anchor or discover a temporary ID in `document.outline`.
-Follow relevant exceptions and evidence. Only an explicit `selectors.documentIds` entry yields a depth 3 body.
-
-Delta reports selected mismatches and reading prerequisites. A sibling in the same Domain gains no write permission.
-A [growth hint](design/capabilities.md#ctx-growth) about concentration cannot authorize regrouping or Prune.
+| Invoke Runtime, classify failures, or probe capabilities | [Transport](design/protocol-and-reading.md#ctx-transport) | [Negotiation](design/protocol-and-reading.md#ctx-negotiate) |
+| Read progressively, page under budgets, or align offsets | [Reading & cursors](design/protocol-and-reading.md#ctx-reading) | [Determinism](design/protocol-and-reading.md#ctx-determinism) |
+| Check layout, front matter, or Spec 2 hard gates | [Placement](design/knowledge-and-safety.md#ctx-placement) | [Spec 2 & `knowledge.inspect`](design/knowledge-and-safety.md#ctx-spec2) |
+| Audit path/symlink refusals, globs, or ceilings | [Path & glob safety](design/knowledge-and-safety.md#ctx-safety) | [Placement](design/knowledge-and-safety.md#ctx-placement) |
+| Run write transactions, scope grants, or `upgrade.preview` | [Lifecycle](design/transactions-and-recovery.md#ctx-lifecycle) | [Authoring & upgrades](design/transactions-and-recovery.md#ctx-authoring-and-scope) |
+| Check confirmations, rebase drift, CI, or Git evidence | [Confirmations & Git](design/transactions-and-recovery.md#ctx-confirmations-and-git) | [Lifecycle](design/transactions-and-recovery.md#ctx-lifecycle) |
+| Recover an interrupted run or clean `.scratch/` | [Recovery](design/transactions-and-recovery.md#ctx-recovery) | [`.scratch/`](design/transactions-and-recovery.md#ctx-scratch) |
+| Separate Runtime enforcement from host duties or roles | [Enforced vs host](design/roles-and-enforcement.md#ctx-enforced-vs-host) | [Roles & routing](design/roles-and-enforcement.md#ctx-roles-and-routing) |
+| Package six hosts, check startup hook, or verify limits | [Packaging](design/delivery-and-verification.md#ctx-packaging) | [Startup](design/delivery-and-verification.md#ctx-startup) & [verification](design/delivery-and-verification.md#ctx-verification) |

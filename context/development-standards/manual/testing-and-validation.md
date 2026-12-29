@@ -9,7 +9,7 @@ relations:
     - development-standards
   related:
     - engineering.workspace-and-delivery
-    - package-context.verification-and-gaps
+    - package-context.delivery-and-verification
 code:
   paths:
     - AGENTS.md
@@ -20,7 +20,13 @@ code:
 <a id="ctx-checks"></a>
 # Testing and validation
 
-Run the [repository gates](../../../AGENTS.md) from the workspace root in this order.
+Run the [repository gates](../../../AGENTS.md) offline and without model calls, covering high-risk failure paths,
+deterministic outputs, and only executed verification evidence.
+
+<a id="ctx-procedure"></a>
+## Required gate sequence
+
+Run the repository gates from the workspace root in this order:
 
 ```sh
 pnpm lint
@@ -58,13 +64,22 @@ Generated files and reports must not contain timestamps, absolute or temporary p
 Compare two consecutive builds for artifact bytes and reports; preserve hidden directories, permissions and licenses.
 AAPlugin dependencies are exact catalog versions because silently changing the builder would invalidate byte-equivalence
 assumptions. Follow the [CI comparison](../../../.github/workflows/ci.yml).
-The [Context procedure](../../package-context/manual/build-and-acceptance.md#ctx-compare-builds) shows how to reproduce it locally.
+The [Context procedure](../../package-context/design/delivery-and-verification.md#ctx-verification) shows how to reproduce
+it locally.
 
+<a id="ctx-acceptance"></a>
+<a id="ctx-evidence"></a>
 <a id="ctx-reporting"></a>
-## Report only executed evidence
+## Observable completion, verification and honest reporting
+
+Automated validation is complete only after all seven gates succeed offline, consecutive builds match in bytes,
+permissions, and inspect reports per [ci.yml](../../../.github/workflows/ci.yml), and every newly added risk boundary
+is covered by deterministic negative assertions (for example, progressing vs `BUDGET_TOO_SMALL` cursor bounds in
+[sections.test.ts](../../../packages/context/tests/runtime/sections.test.ts) and root gate definitions in
+[package.json](../../../package.json)).
 
 Distinguish automated schema/layout checks, execution of a built Node Runtime, simulated host callbacks and actual host
 sessions. None substitutes for the next. Record unsupported or unexecuted host behavior explicitly; tool/model
 preferences must not be described as enforced Runtime permissions. For Context's actual acceptance procedures and
-current gaps, use [host acceptance](../../package-context/manual/build-and-acceptance.md#ctx-host-sessions) and
-[verification limits](../../package-context/design/verification-and-gaps.md#ctx-limits).
+current gaps, use [host acceptance](../../package-context/design/delivery-and-verification.md#ctx-verification) and
+[verification limits](../../package-context/design/delivery-and-verification.md#ctx-verification).
