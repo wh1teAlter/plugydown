@@ -41,6 +41,8 @@ interface Link {
 export interface Markdown {
   bytes: Buffer
   sections: Section[]
+  /** 去掉标题、占位符等节点后，正文块在原始字节中的起点，仅写作检查需要。 */
+  content: number[]
   links: Link[]
   /** 同名地址以 null 标记歧义，绝不任选首个。 */
   targets: Map<string, Section | 'block' | null>
@@ -65,11 +67,12 @@ function register<T>(map: Map<string, T | null>, key: string, target: T): void {
 /**
  * 从单篇原文派生标题、独占行空锚点与 CommonMark 链接。
  * @param raw - 未规范化的正文。
+ * @param inspectContent - 是否为规范检查投影实质内容。
  * @returns 仅包含当前输入的字节视图。
  * @throws 解析器不能处理输入时报告 MARKDOWN_PARSE_FAILED。
  * @remarks 目录、读取、引用及升级盘点阶段按需调用。
  */
-export function parseMarkdown(raw: string): Markdown {
+export function parseMarkdown(raw: string, inspectContent = false): Markdown {
   // 显式剥离一次 BOM，补回解析器未计入的字节。
   const source = raw.replace(/^\uFEFF/, '')
   // 正文 BOM 占用的 UTF-8 字节数。
@@ -213,7 +216,23 @@ export function parseMarkdown(raw: string): Markdown {
     sections[owner]!.blocks.push({ name, startByte, target })
     register(targets, name, 'block')
   }
-  return { bytes, sections, links, targets, titles }
+  // 只读视图不额外计算正文；代码、HTML 注释和伪表头均不足以充当说明。
+  const content: number[] = []
+  if (inspectContent) {
+    for (const node of tree.children) {
+      if (node.type !== 'paragraph' && node.type !== 'list' && node.type !== 'blockquote')
+        continue
+      // CommonMark 中表格是一段文本，去掉无数据的表头及分隔行。
+      const lines = headingText(node, { includeHtml: false }).trim().split('\n')
+      // 单独检查分隔行，避免超长表格行触发正则回溯。
+      const divider = lines[1] ?? ''
+      const header = lines[0]?.includes('|') && divider.includes('---') && /^[ \t|:-]+$/.test(divider)
+      const value = lines.slice(header ? 2 : 0).join('\n').trim()
+      if (/[\p{L}\p{N}]/u.test(value) && !/^(?:todo|tbd|待补充|暂无)[.。]?$/i.test(value))
+        content.push(offsets[node.position!.start.offset!]!)
+    }
+  }
+  return { bytes, sections, links, targets, titles, content }
 }
 
 /**
@@ -229,9 +248,10 @@ export class MarkdownIndex {
   /**
    * 建立当前快照的路径映射。
    * @param graph - 已校验的知识图。
+   * @param inspectContent - 写作检查时附带正文起点。
    * @remarks 查询准备阶段，仅初始化内存，不主动抛出业务异常。
    */
-  constructor(graph: KnowledgeGraph) {
+  constructor(graph: KnowledgeGraph, private readonly inspectContent = false) {
     this.paths = new Map([...graph.documents.values()].map(doc => [doc.path, doc]))
   }
 
@@ -246,7 +266,7 @@ export class MarkdownIndex {
     // 同篇多次引用共享解析结果。
     let view = this.cache.get(doc.id)
     if (!view) {
-      view = parseMarkdown(doc.rawBody)
+      view = parseMarkdown(doc.rawBody, this.inspectContent)
       this.cache.set(doc.id, view)
     }
     return view

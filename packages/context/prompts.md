@@ -11,7 +11,9 @@
 | 主 Skill 的 Routes 表 | 按意图、授权和状态选择命令和必读材料。相同操作的预览和应用分开 |
 | runtime.md、reading.md | 安装定位、传输、协商、旧版回退、逐级读取和预算 |
 | audit.md、writing.md | 来源和确认判断、CI 边界、知识写法和反例 |
-| upgrade.md、Update 命令 | 盘点与计划、授权后的候选比对、重新审查 |
+| knowledge-planning.md、experience-extraction.md | 九项调查、内联规划、失败与成功经验的适用边界 |
+| knowledge-quality.md | 规范覆盖与批准前检查，依托统一能力协商 |
+| upgrade.md、Upgrade 命令 | 盘点与计划、授权后的候选比对、重新审查 |
 | transaction.md、recovery.md | 证据、完整候选、批准与失败处理 |
 | roles.md、三个角色定义 | 七项输入 Brief、工具和写入范围、分角色交接 |
 | examples.md | 用户请求、调用响应、映射样例与中断演练，仅按需查阅 |
@@ -43,7 +45,17 @@ deep 补计角色说明、索引和相应角色，Migrate 不含 Recorder。每�
 同一文件的重复注入、角色调用次数、模型生成的 Brief、用户消息、Runtime 响应和按条件额外查阅的内容
 均不在此计量内。估算 tokens 为总字节除三后向上取整。该命令不调用模型，也不修改安装单元。
 
-### Codex 分发物对照
+### 0.12 按需写作成本
+
+新增 Status 只读路由，Upgrade 预览与应用共用升级命令。Deep Init 计入 Reflector。
+各类文档的写作建议直接收拢在 `writing.md` 内，不单独分发 6 份模板文件。`knowledgeUpgrade` 给出
+结构升级叠加只读 Reflector 与经验提炼指南时的文件成本。
+
+普通读取只加载 Skill、Runtime 和 Reading。结构升级使用 `deep["Upgrade apply"]`，
+知识升级另计只读 Reflector 和经验提炼指南。当前字节数以本次构建后的 `bench:prompts` 为准，
+本地对照记录放在仓库根的 `.scratch/acceptance/`。提示词文件大小不能证明任务提效或模型遵循率。
+
+### 0.10 与 0.11 的 Codex 分发物对照
 
 | 同一任务 | 0.10.0 字节 | 0.11.0 字节 | 新版估算 tokens | 字节降幅 |
 |---|---:|---:|---:|---:|

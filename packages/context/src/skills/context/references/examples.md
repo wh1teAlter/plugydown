@@ -15,12 +15,18 @@ from the target checkout. Follow the selected route even when adapting a request
 
 ## Upgrade preview and application
 
+> 检查当前 Context 状态。分别报告插件版本、知识规范、确认和未复核范围。
+
+> 只做结构升级预览。已有文档中正常工作的链接如果在任务入口之外，请标出来，先不改文件。
+
+> 预览知识升级。调查现有决定的依据和反例，把新建文档、调整声明等需要额外授权的操作单列。
+
 > 预览按 Context 推荐架构升级本仓库的现有文档。列出可安全调整的内容、需要判断的冲突、影响范围和预期效果，先不写入。
 
 > 按刚才的计划升级我选定的域。保留原有文档身份、链接、决定和例外。完成校验并报告实际改动与剩余问题。
 
-第二次请求需能从会话中确定范围。例如“仅升级 view 域”。若不能确定，先补充范围。
-未授权时收到“只做预览”，即使选择的是 Update 命令也应停在计划。只有明确授权临时事务才可做 dry run。
+最后一项是执行示例，需要能从已审阅的计划中确定范围，例如“仅升级 view 域”。若不能确定，先补充范围。
+“只做预览”始终停在计划。只有明确授权临时事务才可做 dry run。
 
 ## Wire examples
 
@@ -73,7 +79,8 @@ older reply. Only this diagnostic on that probe permits the old frontier fallbac
 
 ## 演练结果与失败处理
 
-交付单元中的 `node integrations/sections-demo.mjs` 在临时目录运行两个仓库，固定 Git 证据和角色模拟。
+交付单元中的 `node integrations/sections-demo.mjs` 使用省略 authoring 的兼容请求，仅演练旧版章节和事务行为。
+规范 2 的写作检查和授权策略见 [Quality](knowledge-quality.md)。脚本在临时目录运行两个仓库，使用固定 Git 证据和角色模拟。
 中文样例原先路由仅列文档，接纳条件和主题说明混在一节。升级后入口保留旧链接并直达 gate，
 主题说明移入 panel-0，超时例外仍在 late。示例初次选域盘点为 2 篇、0 项机械错误、1 项路由建议。
 实际输出包含全部旧节映射。三条需解释的变动如下，其余按字节相同保留。以下数组只作为 decisions 字段的值。
@@ -90,7 +97,7 @@ older reply. Only this diagnostic on that probe permits the old frontier fallbac
 不会调用模型或决定真实内容归属。只读检查在消费仓库 cwd 调用交付单元里的 `integrations/sections.mjs`，
 可追加明确的外部 Markdown 路径。CI 可采用其退出码，建议单列，不改变原确认门禁。
 
-例如中断后 inspect 报 staged，先核对 runId、范围和候选。按 Runtime 参考 resume 同一运行，
+例如中断后 inspect 报 staged，只读请求仅报告现场。获准继续后先核对 runId、原始授权范围和候选，再按恢复指南 resume 同一运行，
 确认放弃安全暂存时显式选择 abandon。已进入切换则按恢复结局处置，不删锁、不覆盖并发修改。
 backup_restored 表示写入失败且可信原件已恢复。manual_recovery 或 no_trusted_copy 保留所有副本，
 等人工判断。成功提交后的撤销需用已保存的原文差异或版本历史，对照当前树反向编辑授权文档，

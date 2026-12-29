@@ -29,6 +29,34 @@ ignored outputs. Explain the mechanism and point to the authoritative source for
 Quote exact fields or constants where they are the subject of a reference. Avoid task logs, raw Feedback,
 unnecessary listings and bookkeeping edits. For in-place upgrades keep the existing declarations and front matter.
 
+## Specification 2
+
+Use the repository language. Runtime hard-enforces only the three retrieval invariants:
+1. Exactly one nonempty H1 followed by a short direct lead (no substantive pre-H1 preamble).
+2. Exactly one repository-wide Domain declaring `<a id="ctx-repo-guide"></a>` on an H2/H3.
+3. Every Domain routes all its children from `<a id="ctx-tasks"></a>` (an H2/H3 subtree) to unique explicit
+   heading anchors, with zero broken links and zero duplicate anchors anywhere.
+
+Body structure by `kind` is **writing guidance, not a mandatory anchor checklist** — never add filler headings,
+umbrella wrappers, or unverified evidence sections just to satisfy a template. Preserve old aliases and
+preserve old structure in ordinary Update.
+
+| Kind | Focus (write only what code/grep cannot show) | Reject |
+|---|---|---|
+| Domain | Ownership, exclusions, direct `ctx-tasks` routes to narrow H2/H3 answers (one Domain owns `ctx-repo-guide`) | Directory inventory without questions or link to broad umbrella |
+| Architecture | Ownership, lifetime, cross-module invariants and failure/recovery boundaries | Code/function tour duplicating source or umbrella wrapper widening subtree reads |
+| Decision | Adopted policy, rationale, trade-offs and enforcement boundary | Turning coding style into unapproved obligation |
+| Guide | Non-standard procedures, branches, cleanup and observable completion | Hiding critical limits only in H1 lead or naming unexecuted checks |
+| Reference | Exact contract literals and compatibility boundaries | Copying interfaces or reciting mutable release versions |
+| Reflection | Trigger, root cause, verified correction and bounded counterexamples | Transcripts, blanket bans on numbers or invented incidents |
+
+Write `description` as a task trigger explaining which engineering choice changes if this knowledge is omitted.
+Keep one authoritative answer; related Documents should add a one-line boundary note and link the owning anchor
+instead of repeating tables or rules. Keep critical limits inside the targeted answer section rather than only
+in the H1 lead. Cite only concrete, directly verified code or tests instead of echoing `code.paths` as a file
+list, and keep `code.paths` strictly to actual tracked evidence.
+For Feedback promotion or a knowledge-depth upgrade also read [Extraction](experience-extraction.md).
+
 ## Examples
 
 A single short Domain can answer a question when a verified test exists. No empty decision table is needed.
@@ -39,12 +67,20 @@ schema: plugydown.context.document/v1
 id: lib
 domain: lib
 kind: domain
-description: Input acceptance
+description: Check input compatibility and repository-wide development requirements
 code:
   paths: [tests/reject.py]
 ---
 # Library
-Reject absent values. See [test](../../tests/reject.py).
+
+Start here for all input changes.
+
+<a id="ctx-tasks"></a>
+<a id="ctx-repo-guide"></a>
+## How do I change input acceptance?
+
+This library checks presence; callers own retry. Reject absent values and run the
+[negative test](../../tests/reject.py) before accepting a new shape.
 ```
 
 Replace vague routes like “see above” with a question such as “When may we accept the result?” linking

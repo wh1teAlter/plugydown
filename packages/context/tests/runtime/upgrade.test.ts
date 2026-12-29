@@ -60,7 +60,17 @@ describe('upgrade review and compatibility', () => {
     expect(Object.keys((legacy.data?.items as JsonObject[])[0]!).sort()).toEqual(['body', 'code', 'description', 'domain', 'id', 'kind', 'path', 'reasons', 'relations'])
     // 独立探测才返回扩展能力。
     const negotiated = await call(root, 'repository.inspect', { capabilities: true })
-    expect(negotiated.data).toEqual({ ...plain.data, capabilities: { sections: 1, upgradePreview: 1 } })
+    expect(negotiated.data).toEqual({
+      ...plain.data,
+      capabilities: {
+        sections: 1,
+        upgradePreview: 1,
+        knowledgeInspect: 1,
+        recommendedSpec: 2,
+        authoring: [2],
+        pluginVersion: expect.any(String),
+      },
+    })
     // 分发物的实际客户端入口。
     const modulePath = '../../public/integrations/sections.mjs'
     const { discover, outlineOrFrontier } = await import(modulePath)
@@ -161,6 +171,13 @@ describe('upgrade review and compatibility', () => {
     expect((await call(root, 'upgrade.preview', plan)).diagnostics?.[0]?.code).toBe('PREVIEW_ACTIVE_RUN')
     await fs.appendFile(target, '\n[proof](../../../src/retry.ts)\n')
     expect((await call(root, 'upgrade.preview', input)).data?.summary).toMatchObject({ changed: 1, errors: 1 })
+    // 仅调位置/标题层级而正文和公开锚点不变时自动匹配，无需手填样板 decisions。
+    await fs.writeFile(target, documentSource({ ...guide, body: '# Intro\n\nLead.\n\n<a id="old"></a>\n## Rules\nKeep the exception.\n' }))
+    const autoMatched = await call(root, 'upgrade.preview', input)
+    expect(autoMatched.data?.summary).toMatchObject({ changed: 1, errors: 0 })
+    expect(autoMatched.data?.items).toContainEqual(expect.objectContaining({ type: 'mapping', from: 'h1-1', action: 'move', to: ['#old'], reason: 'anchor-preserved', problems: [] }))
+    await fs.writeFile(target, documentSource(guide))
+    await fs.appendFile(target, '\n[proof](../../../src/retry.ts)\n')
     // 含明确去向的复核请求。
     const checked = { ...input, decisions: [mapping] }
     // 核实精确改动数量。

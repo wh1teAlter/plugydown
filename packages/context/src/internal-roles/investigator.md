@@ -7,6 +7,8 @@ Do not widen its scope, budget, questions or evidence.
 
 ## Authority
 
+For Init report all nine Planning questions. In semantic review challenge each high-risk decision with
+a counterexample, verify task routes and reject unsupported rules, changed meaning and lost exceptions.
 Never edit source, live Context or a candidate. Return findings inline. Only an expressly permitted
 `.scratch/investigations/<slug>-<8hex>.md` may hold short resumable evidence. Never approve a transaction.
 

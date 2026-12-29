@@ -18,6 +18,7 @@ export const READ_CAPABILITIES = [
   'section.read',
   'section.references',
   'upgrade.preview',
+  'knowledge.inspect',
   'graph.validate',
   'confirmation.check',
   'confirmation.retention',
@@ -166,8 +167,27 @@ export type TransactionCommand = 'init' | 'update' | 'prune' | 'migrate' | 'comp
 /** 宿主选择的语义审查深度，不代表 Runtime 调用了模型。 */
 export type TransactionMode = 'light' | 'deep'
 
+/** 轻量启动发现不接收范围，完整检查只使用显式仓库、领域或文档范围。 */
+export type KnowledgeInput
+  = | { readonly mode: 'startup' }
+    | {
+      readonly mode: 'check'
+      readonly spec: 2
+      readonly scope: Exclude<Scope, { kind: 'paths' }>
+      /** 仅当前锁持有者的候选可以读取。 */
+      readonly runId?: string
+    }
+
+/** 仅在新客户端明确选择时冻结于临时运行清单。 */
+export interface AuthoringPolicy {
+  readonly spec: 2
+  readonly policy: 'init' | 'upgrade' | 'maintain'
+}
+
 /** 创建事务时冻结的授权范围、证据和执行选项。 */
 export interface TransactionBeginInput {
+  /** 省略时保持历史工作流。 */
+  readonly authoring?: AuthoringPolicy
   /** 事务所属工作流，在 begin 时固定。 */
   readonly command: TransactionCommand
   /** 语义审查深度，由工作流开始时固定。 */
@@ -225,6 +245,7 @@ export type CapabilityInput
   = | RepositoryInspectInput
     | SectionInput
     | PreviewInput
+    | KnowledgeInput
     | FrontierQueryInput
     | DeltaComputeInput
     | ConfirmationCheckInput
@@ -951,6 +972,48 @@ function parsePreviewInput(value: unknown): PreviewInput {
   }
 }
 
+/** 校验轻量启动发现与可分页的完整结构检查。 */
+function parseKnowledge(raw: Record<string, unknown>): KnowledgeInput {
+  const value = raw.input
+  if (!isRecord(value))
+    throw new RuntimeFault('REQUEST_INPUT_INVALID', 'Expected knowledge inspection parameters.')
+  if (value.mode === 'startup') {
+    assertExactKeys(value, ['mode'], ['mode'], 'knowledge.inspect')
+    if (raw.cursor !== undefined || raw.budget !== undefined)
+      throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Only check accepts a budget or cursor.')
+    return { mode: 'startup' }
+  }
+  assertExactKeys(value, ['mode', 'scope', 'spec', 'runId'], ['mode', 'scope', 'spec'], 'knowledge.inspect')
+  // 与历史预览一致，路径授权不能代替文档选区。
+  const scope = parseScope(value.scope)
+  if (value.mode !== 'check' || value.spec !== 2 || scope.kind === 'paths')
+    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use check with spec 2 and a repository, domains or documents scope.')
+  return { mode: 'check', spec: 2, scope, ...(value.runId === undefined ? {} : { runId: parseRunId(value.runId) }) }
+}
+
+/**
+ * 解析可选写作策略，禁止跨工作流复用。
+ * @param input - 开始请求或已验证基础字段的临时清单。
+ * @returns 仅包含显式声明的规范与策略，旧请求返回空对象。
+ * @throws 非法字段、版本和模式组合在创建写锁或恢复前拒绝。
+ * @remarks 开始与恢复使用同一组规则。
+ */
+export function authoringFields(input: Record<string, unknown>): Pick<TransactionBeginInput, 'authoring'> {
+  const { authoring, command, scope, mode } = input
+  if (authoring === undefined)
+    return {}
+  if (!isRecord(authoring) || !isRecord(scope) || authoring.spec !== 2)
+    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Expected authoring spec 2.')
+  assertExactKeys(authoring, ['spec', 'policy'], ['spec', 'policy'], 'authoring')
+  const { policy } = authoring
+  if ((policy === 'init' && command === 'init' && mode === 'deep' && scope.kind === 'repository' && input.confirmedDocumentIds === undefined)
+    || (policy === 'maintain' && (command === 'update' || (command === 'prune' && mode === 'deep' && input.confirmedDocumentIds === undefined)))
+    || (policy === 'upgrade' && command === 'update' && mode === 'deep' && scope.kind !== 'paths' && input.confirmedDocumentIds === undefined)) {
+    return { authoring: { spec: 2, policy } }
+  }
+  throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Incompatible authoring policy, command, scope or review mode.')
+}
+
 /** 按事务动作解析专属参数，拒绝跨动作字段和无效批准。 */
 function parseTransactionInput(action: TransactionAction, value: unknown): TransactionBeginInput | TransactionCommitInput | TransactionResumeInput | TransactionValidateInput {
   if (!isRecord(value))
@@ -958,7 +1021,7 @@ function parseTransactionInput(action: TransactionAction, value: unknown): Trans
   if (action === 'begin') {
     // 当前协议对象需要校验的业务字段集合。
     const fields = ['command', 'mode', 'dryRun', 'scope', 'gitEvidencePath', 'evidencePaths'] as const
-    assertExactKeys(value, [...fields, 'confirmedDocumentIds', 'migrationStrategy'], fields, 'transaction.begin input')
+    assertExactKeys(value, [...fields, 'confirmedDocumentIds', 'migrationStrategy', 'authoring'], fields, 'transaction.begin input')
     if (value.command !== 'init' && value.command !== 'update' && value.command !== 'prune' && value.command !== 'migrate' && value.command !== 'compact')
       throw new RuntimeFault('REQUEST_FIELD_INVALID', 'transaction.begin command is unknown.')
     if (value.mode !== 'light' && value.mode !== 'deep')
@@ -968,6 +1031,7 @@ function parseTransactionInput(action: TransactionAction, value: unknown): Trans
     if (value.command === 'compact' && (value.mode !== 'deep' || !isRecord(value.scope) || value.scope.kind !== 'repository' || value.confirmedDocumentIds !== undefined))
       throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Compact requires deep repository scope without confirmations.')
     return {
+      ...authoringFields(value),
       command: value.command,
       ...(value.command === 'migrate' ? { migrationStrategy: value.migrationStrategy as 'import-trusted' | 'reconfirm' } : {}),
       mode: value.mode,
@@ -1038,7 +1102,7 @@ function parseBudget(value: unknown): Budget | undefined {
 }
 
 // 允许携带预算和续读游标的能力白名单。
-const PAGED = new Set<Capability>(['repository.inspect', 'document.outline', 'section.read', 'section.references', 'upgrade.preview', 'frontier.query', 'confirmation.check', 'delta.compute', 'growth.measure', 'feedback.match'])
+const PAGED = new Set<Capability>(['repository.inspect', 'document.outline', 'section.read', 'section.references', 'upgrade.preview', 'knowledge.inspect', 'frontier.query', 'confirmation.check', 'delta.compute', 'growth.measure', 'feedback.match'])
 
 /**
  * 严格解析协议封套与能力输入，不接受未知能力或跨能力参数。
@@ -1079,6 +1143,9 @@ export function parseRequest(raw: unknown): RuntimeRequest {
     case 'section.read':
     case 'section.references':
       input = parseSectionInput(raw.input, capability === 'document.outline')
+      break
+    case 'knowledge.inspect':
+      input = parseKnowledge(raw)
       break
     case 'upgrade.preview':
       input = parsePreviewInput(raw.input)

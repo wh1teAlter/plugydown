@@ -12,8 +12,29 @@
 | `markdown.ts` | 顶层标题、显式入口、字节坐标、片段与链接解析 | 仅在请求内缓存，不展开引用正文或执行内容 |
 | `sections.ts` | 目录、直属内容、完整子树、引用、诊断与分页 | 读取不授予批准权限 |
 | `upgrade.ts` | 范围盘点、入链和证据检查、候选去向与冲突 | 不判断业务含义，不直接写入文件 |
-| `transaction.ts` | 检查当前锁和授权候选，执行既有事务 | 不增加新命令、清单字段或恢复状态 |
+| `authoring.ts`、`knowledge.ts` | 规范 2 核心检索门禁（H1、全仓入口、`ctx-tasks` 路由与链接）、启动信号及候选检查 | 不强制正文样板章节，不判断结论正确性 |
+| `in-place.ts` | 升级预览和规范升级共用的原始字节、权限与地址保护 | 不改动未选文档 |
+| `transaction.ts` | 冻结可选 authoring 策略，在候选派生前后及切换前复核 | 不增加事务命令，不改变正式清单或确认格式 |
 | Context Skill、命令与角色 | 真实任务归属、改写、独立审查、决定和批准 | 未获授权只预览，不能把机械成功当成语义完成 |
+
+### 0.12 的结构检查
+
+`knowledge.inspect` 提供 `startup`（有界域入口发现）与 `check`（仓库、域或文档范围及可选受锁
+运行身份，支持预算和游标）两个模式；扩展协商统一经 `repository.inspect` 的 `capabilities: true`
+返回 `knowledgeInspect: 1`、`recommendedSpec: 2`、`authoring: [2]` 与 `pluginVersion`。
+普通 `repository.inspect`、`frontier.query` 的形状不变。旧客户端可以继续读取和维护已有树。
+结构升级时，`upgrade.preview` 对标题与正文均未变且公开锚点唯一对应的 1:1 移动自动匹配，仅对实际
+修改、拆分、合并或丢失锚点的旧节要求显式 `decisions`。
+
+在 `ctx-tasks` 子树中使用指向唯一显式标题的链接。有效的旧链接在其他章节时报告
+`AUTHORING_ROUTE_OUTSIDE_TASKS`，保留原地址并补充路由。`AUTHORING_DOCUMENT_UNREACHABLE`
+表示域入口没有对应的显式标题链接。检查单篇时读取必要的域入口，不扩大批准范围。
+仅选域入口本身时也会报告它遗漏的目标。结构问题由逐篇结果及独立 finding 行报告。
+检查快照覆盖选区、正文树、版本和解析事实，链接目标改变时旧页游标无效。
+
+证据是否真实、锚点是否指向原意和角色授权属于复核内容。文档结构与源码精确确认分开显示。
+全仓状态只有完整检查才能确定。`unknown` 需要复核，`partial` 表示混合状态，
+`upgrade_available` 表示没有已达标的选中文档，`current` 仅确认所选结构达标。
 
 ### 标题范围和代价
 
@@ -36,7 +57,7 @@ Setext 语义。AAPlugin 打包并交付第三方许可证。没有第二套渲�
 
 ### 审查与写入
 
-预览使用现有 Skill 和 Update，共享官方 Runtime。按原样保留文档身份、路径、头部、权限、关系、
+预览走 Upgrade 只读入口。应用已审阅的选区时使用 Deep Update 事务和 `upgrade` 写作策略。保留文档身份、路径、头部、权限、关系、
 来源与公开地址。原文变化在验证前后都要与同一范围的计划对照。候选 `destination` 行提供当前地址，
 `mapping` 行按旧节直属区间逐项核对。相同定位且字节未变时可机械标记保留，其余由角色给出去向和原因。
 暂缓、歧义、断链、缺失依据和无去向都会阻止工作流批准。需要跨篇合并、删文、变更身份或强前置时另取授权。
@@ -45,7 +66,7 @@ Setext 语义。AAPlugin 打包并交付第三方许可证。没有第二套渲�
 通用事务没有增加隐式升级门禁。主助手必须取齐检查结果，完整核读原文、候选、证据和角色意见，
 对照验证指纹并在现有事务内批准。这样既能对原位重组提出额外条件，又保留未采用推荐写法仓库的普通 Update。
 执行期间由事务保证锁、来源和原树新鲜度，失败按 resume 处理。成功后撤销需在当前树上反向应用经审阅的改动，
-保留并发修改和历史确认。计划见 `src/skills/context/references/upgrade.md`，执行步骤见 `src/commands/update.md`，
+保留并发修改和历史确认。计划见 `src/skills/context/references/upgrade.md`，执行步骤见 `src/commands/upgrade.md`，
 上手指令和失败示例见 `src/skills/context/references/examples.md`。
 
 ## 可复现实验

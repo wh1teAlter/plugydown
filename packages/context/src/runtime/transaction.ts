@@ -9,11 +9,12 @@ import { Buffer } from 'node:buffer'
 import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
+import { authoringIssues } from './authoring.js'
 import { confirmationKey, parseConfirmation, readConfirmationStore } from './confirmation.js'
 import { bodyFingerprint, frontMatterFingerprint, serializeMetadataManifest, sourceFingerprint } from './document.js'
 import { graphMetrics, loadKnowledge } from './graph.js'
 import { planLegacyMigration } from './migration.js'
-import { diagnostic, FORMAT, isRecord, RuntimeFault, sha256, transactionResponse } from './protocol.js'
+import { authoringFields, diagnostic, FORMAT, isRecord, RuntimeFault, sha256, transactionResponse } from './protocol.js'
 import { assertGitEvidencePath, assertSourcePattern, CONTEXT_ROOT, declarationMatches, expandSourcePatternSets, filesystemOperation, fingerprintTree, LOCK_KIND, LOCK_ROOT, lstatRepositoryPath, MAX_JSON_TEXT_BYTES, readGitEvidence, readLockOwner, readTree, readUtf8File, resolveRepositoryPath, resolveRepositoryRoot, RUNS_ROOT, SCRATCH_ROOT, throwFilesystemFault } from './repository.js'
 import { planRetention } from './retention.js'
 import { compareCodeUnits, stableJson } from './stable-json.js'
@@ -67,6 +68,8 @@ interface ManifestBase {
   readonly derivedConfirmationKeys: readonly string[]
   /** 本 run 曾生成的入口字节摘要，避免把人工篡改视为 Runtime 所有物。 */
   readonly derivedMetadataFingerprints: readonly string[]
+  /** 新客户端主动选用的规范，恢复和重验均沿用。 */
+  readonly authoring?: NonNullable<TransactionBeginInput['authoring']>
   /** 仅 migrate 使用，begin 后不可修改。 */
   readonly migrationStrategy?: 'import-trusted' | 'reconfirm'
   /** Runtime 生成的事务 UUID，也是运行目录和写锁所有权标识。 */
@@ -177,6 +180,7 @@ function validatedPair(manifest: ValidatedManifest): ValidatedPair {
 function baseFacts(manifest: TransactionManifest): ManifestBase {
   return {
     kind: manifest.kind,
+    ...(manifest.authoring && { authoring: manifest.authoring }),
     ...(manifest.compact === undefined ? {} : { compact: manifest.compact }),
     format: manifest.format,
     derivedConfirmationKeys: manifest.derivedConfirmationKeys,
@@ -335,7 +339,7 @@ function parseManifest(value: unknown): TransactionManifest {
   if (!isRecord(value) || !exactKeys(
     value,
     ['kind', 'format', 'derivedConfirmationKeys', 'derivedMetadataFingerprints', 'runId', 'command', 'mode', 'dryRun', 'scope', 'phase', 'gitEvidencePath', 'evidencePaths', 'snapshot'],
-    ['migrationStrategy', 'confirmedDocumentIds', 'candidateFingerprint', 'sourceEvidenceFingerprint', 'approval', 'recovery', 'compact'],
+    ['authoring', 'migrationStrategy', 'confirmedDocumentIds', 'candidateFingerprint', 'sourceEvidenceFingerprint', 'approval', 'recovery', 'compact'],
   )
   || value.kind !== TRANSACTION_KIND || value.format !== FORMAT
   || !validHashes(value.derivedConfirmationKeys) || !validHashes(value.derivedMetadataFingerprints)
@@ -402,8 +406,17 @@ function parseManifest(value: unknown): TransactionManifest {
   if (value.dryRun === true && phase !== 'staged' && phase !== 'validated')
     inconsistent()
 
+  // 旧清单不引入新字段，读取未知策略时拒绝接管。
+  let writing: Pick<TransactionBeginInput, 'authoring'>
+  try {
+    writing = authoringFields(value)
+  }
+  catch {
+    throw new RuntimeFault('TRANSACTION_MANIFEST_INVALID', 'Invalid authoring policy.')
+  }
   // 已通过交叉校验的事务基础事实。
   const base: ManifestBase = {
+    ...writing,
     kind: TRANSACTION_KIND,
     ...(value.command === 'compact' ? { compact: parseCompactBasis(value.compact) } : {}),
     format: FORMAT,
@@ -808,6 +821,7 @@ async function transactionBegin(root: string, input: TransactionBeginInput): Pro
       format: FORMAT,
       derivedConfirmationKeys: [],
       derivedMetadataFingerprints: [],
+      ...(input.authoring && { authoring: input.authoring }),
       ...(input.migrationStrategy === undefined ? {} : { migrationStrategy: input.migrationStrategy }),
       runId,
       command: input.command,
@@ -1439,6 +1453,10 @@ async function transactionValidate(root: string, input: TransactionValidateInput
         return candidateEditRequired(manifest, [diagnostic('CANDIDATE_SCOPE_VIOLATION', 'Candidate modifies a Document outside authorized scope.')])
       if (manifest.command === 'prune' && (live.sourceState !== 'ready' || pruneCoverageIssues(live, sources).length > 0))
         return candidateEditRequired(manifest, [diagnostic('PRUNE_COVERAGE_LOST', 'Prune requires complete existing source coverage.')])
+      // 先拦截结构错误，避免为不合格候选派生机器记录。
+      const issues = await authoringIssues(root, live, candidate, manifest.authoring, manifest.scope)
+      if (issues.length)
+        return candidateEditRequired(manifest, issues)
       records = deriveRecords(manifest, candidate, live, sources, authorized)
       metadata = deriveMetadata(manifest, candidate, live)
       sourceEvidenceFingerprint = sources.sourceEvidenceFingerprint
@@ -1459,6 +1477,10 @@ async function transactionValidate(root: string, input: TransactionValidateInput
       const authorized = authorizedDocumentIds(manifest.scope, live, validated, finalSources.pathsByDocument, git)
       if (scopeMutationIssues(live, validated, authorized).length > 0)
         return candidateEditRequired(manifest, [diagnostic('CANDIDATE_SCOPE_VIOLATION', 'Candidate changed outside scope during validation.')])
+      // 重读后再次验证同一策略，不能利用两次读取间的正文变化绕过。
+      const issues = await authoringIssues(root, live, validated, manifest.authoring, manifest.scope)
+      if (issues.length)
+        return candidateEditRequired(manifest, issues)
       await assertManagedCandidate(root, manifest, deriveRecords(manifest, validated, live, finalSources, authorized))
     }
     if (serializeMetadataManifest(validated.metadata!) !== serializeMetadataManifest(metadata)
@@ -1525,6 +1547,10 @@ async function validatedFacts(root: string, manifest: TransactionManifest): Prom
   // 由完整四字段元组组成的确认集合，无 latest 指针。
   const records = migration?.records ?? deriveRecords(manifest, graph, live, sources!, authorizedDocumentIds(manifest.scope, live, graph, sources!.pathsByDocument, await readGitEvidence(root, manifest.gitEvidencePath)))
   await assertManagedCandidate(root, manifest, records)
+  // 切换前可能发生未在正文中反映的链接目标变化。
+  const issues = await authoringIssues(root, live, graph, manifest.authoring, manifest.scope)
+  if (issues.length)
+    throw new RuntimeFault('CANDIDATE_INVALID', 'Candidate no longer meets the authoring policy.')
   // 依据固定工作流规则重新推导的入口，用于拒绝过期或改写状态。
   const expectedMetadata = migration?.metadata ?? deriveMetadata(manifest, graph, live)
   if (serializeMetadataManifest(graph.metadata!) !== serializeMetadataManifest(expectedMetadata))
@@ -2041,5 +2067,28 @@ export async function reviewCandidatePath(root: string, runId: string, scope: Sc
   }
   await assertSnapshotFresh(root, manifest)
   await assertDeclaredEvidenceFresh(root, manifest)
+  return candidatePath(runId)
+}
+
+/**
+ * 只读定位待检查的规范候选，不接收调用者提供的文件路径。
+ * @param root - 业务根目录。
+ * @param runId - 当前运行身份。
+ * @param scope - 必须精确匹配的冻结选区。
+ * @returns 锁内候选的仓库相对位置。
+ * @throws 锁、快照、命令、策略或选区不符时停止。
+ * @remarks 仅在新写作事务的暂存或已验证阶段使用。
+ */
+export async function writingCandidatePath(root: string, runId: string, scope: Scope): Promise<string> {
+  // 必须先验证当前锁，不能以用户提供的身份直接访问运行目录。
+  const lock = await readLockOwner(root)
+  if (lock.state !== 'valid' || lock.runId !== runId)
+    throw new RuntimeFault('PREVIEW_RUN_INVALID', 'Inspect the active authoring run.')
+  const manifest = await loadManifest(root, runId)
+  if (!manifest.authoring || !['staged', 'validated'].includes(manifest.phase)
+    || stableJson(manifest.scope as JsonValue) !== stableJson(scope as JsonValue)) {
+    throw new RuntimeFault('PREVIEW_RUN_INVALID', 'Match the authoring run and its exact scope.')
+  }
+  await assertPreSwitchSnapshotFresh(root, manifest)
   return candidatePath(runId)
 }

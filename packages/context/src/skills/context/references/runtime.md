@@ -34,17 +34,20 @@ Nonzero exit or malformed output is a transport failure. Preserve any active run
 
 ## Negotiate extensions
 
-On ready Context send this separate probe after ordinary inspection. Recheck activeRun and the tree fingerprint.
+On ready Context (or before absent Init/Status) send this separate probe after ordinary inspection. Recheck activeRun and the tree fingerprint.
 Restart inspection on change. Do not add extension fields to old requests.
 
 ```json
 {"protocol":"plugydown.context.runtime","format":1,"capability":"repository.inspect","input":{"capabilities":true}}
 ```
 
-Use native sections only for `data.capabilities.sections === 1` and structural preview only for
-`data.capabilities.upgradePreview === 1`. Only a single `REQUEST_FIELD_UNKNOWN` diagnostic on this exact probe
-identifies a strict older peer. Keep [frontier reads](reading.md) on unsupported installations. Require an
-updated delivery for structural checks. Propagate all other errors, including failures after successful negotiation.
+Use native sections only for `data.capabilities.sections === 1`, structural preview only for
+`data.capabilities.upgradePreview === 1`, and spec 2 checks only when `data.capabilities.knowledgeInspect === 1`,
+`recommendedSpec === 2` and `authoring` contains `2` (see [Quality](knowledge-quality.md)). Only a single
+`REQUEST_FIELD_UNKNOWN` diagnostic on this exact probe identifies a strict older peer. Keep
+[frontier reads](reading.md) on unsupported installations. Require an updated delivery for structural or spec 2
+checks. Propagate all other errors, including failures after successful negotiation. An upgrade command first
+returns a plan unless an explicit reviewed selection is ready.
 
 ## Find the selected workflow
 

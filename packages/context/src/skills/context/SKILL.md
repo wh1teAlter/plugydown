@@ -1,5 +1,5 @@
 ---
-description: Read Plugydown Context for repository questions and code changes. Audit or preview knowledge, initialize it, or apply authorized updates, migrations and maintenance.
+description: Read Plugydown Context for repository questions and code changes. Check knowledge status, preview upgrades, initialize knowledge or apply authorized updates, upgrades and maintenance.
 invocation:
   user: true
   model: true
@@ -41,19 +41,23 @@ installation, hook, changed file or unmatched confirmation grants no write permi
 
 Match intent in the user's language. Explicit limits such as “先不写入” override command names and suggested actions.
 Use ordinary Update for “更新这个项目的 Context”. Treat “按推荐架构升级” as a preview until application is authorized.
-For an unapproved Init proposal use Writing only after inspection. For a proposed Update use Audit.
+For an unapproved Init proposal use [Planning](references/knowledge-planning.md) and Writing after inspection without staging.
+Treat 升级 Context and direct Upgrade invocation as read-only previews unless a reviewed plan, selected scope
+and explicit application grant match. Report optional upgrade hints only during relevant maintenance.
+Honor dismissal and avoid repeating a native notice. Never infer permission from a hint. For a proposed Update use Audit.
 If a guide, command or required capability is unavailable, report the gap and stop the affected operation.
 
 | Route | User intent | Authority | Command | Required guides |
 |---|---|---|---|---|
 | Read | Explain behavior, find constraints or investigate code | Read only | — | [Reading](references/reading.md) |
 | Audit | Check drift, evidence, links or CI coverage | Read only | — | [Reading](references/reading.md), [Audit](references/audit.md) |
-| Init | Establish knowledge in an absent repository | Explicit | init | [Writing](references/writing.md), [Transaction](references/transaction.md) |
-| Update | Synchronize affected knowledge or review accurate inputs | Explicit | update | [Reading](references/reading.md), [Audit](references/audit.md), [Writing](references/writing.md), [Transaction](references/transaction.md) |
-| Upgrade preview | Preview architecture changes and their impact | Read only | — | [Reading](references/reading.md), [Upgrade](references/upgrade.md) |
-| Upgrade apply | Apply a reviewed architecture plan in the selected scope | Explicit | update | [Reading](references/reading.md), [Audit](references/audit.md), [Upgrade](references/upgrade.md), [Writing](references/writing.md), [Transaction](references/transaction.md) |
+| Status | Check knowledge specification or upgrade status | Read only | — | [Reading](references/reading.md), [Audit](references/audit.md), [Quality](references/knowledge-quality.md) |
+| Init | Establish knowledge in an absent repository | Explicit | init | [Planning](references/knowledge-planning.md), [Extraction](references/experience-extraction.md), [Writing](references/writing.md), [Quality](references/knowledge-quality.md), [Transaction](references/transaction.md) |
+| Update | Synchronize affected knowledge or review accurate inputs | Explicit | update | [Reading](references/reading.md), [Audit](references/audit.md), [Writing](references/writing.md), [Quality](references/knowledge-quality.md), [Transaction](references/transaction.md) |
+| Upgrade preview | Preview structure or knowledge improvements | Read only | upgrade | [Reading](references/reading.md), [Upgrade](references/upgrade.md), [Quality](references/knowledge-quality.md) |
+| Upgrade apply | Apply a reviewed upgrade in the selected scope | Explicit | upgrade | [Reading](references/reading.md), [Audit](references/audit.md), [Upgrade](references/upgrade.md), [Writing](references/writing.md), [Quality](references/knowledge-quality.md), [Transaction](references/transaction.md) |
 | Prune preview | Identify possible consolidation and risks | Read only | — | [Reading](references/reading.md), [Audit](references/audit.md) |
-| Prune | Converge knowledge while preserving unique facts and source coverage | Explicit | prune | [Reading](references/reading.md), [Audit](references/audit.md), [Writing](references/writing.md), [Transaction](references/transaction.md) |
+| Prune | Converge knowledge while preserving unique facts and source coverage | Explicit | prune | [Reading](references/reading.md), [Audit](references/audit.md), [Writing](references/writing.md), [Quality](references/knowledge-quality.md), [Transaction](references/transaction.md) |
 | Migrate preview | Inspect historical conversion eligibility | Read only | migrate | — |
 | Migrate | Convert a legacy layout using a chosen trust strategy | Explicit | migrate | [Transaction](references/transaction.md) |
 | Compact preview | Estimate confirmation retention | Read only | compact | — |

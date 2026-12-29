@@ -21,12 +21,13 @@ const routes = promptRoutes(skill)
 const scenarios = [
   ['解释这段代码的例外，别改文件', 'Read', 'Read only', '—', ['reading']],
   ['只读审查规则和证据', 'Audit', 'Read only', '—', ['reading', 'audit']],
-  ['为这个空仓库初始化 Context', 'Init', 'Explicit', 'init', ['writing', 'transaction']],
-  ['更新这个项目的 Context', 'Update', 'Explicit', 'update', ['reading', 'audit', 'writing', 'transaction']],
-  ['预览按 Context 推荐架构升级，先不写入', 'Upgrade preview', 'Read only', '—', ['reading', 'upgrade']],
-  ['按刚才的计划升级我选定的域', 'Upgrade apply', 'Explicit', 'update', ['reading', 'audit', 'upgrade', 'writing', 'transaction']],
+  ['检查当前知识规范状态', 'Status', 'Read only', '—', ['reading', 'audit', 'knowledge-quality']],
+  ['为这个空仓库初始化 Context', 'Init', 'Explicit', 'init', ['knowledge-planning', 'experience-extraction', 'writing', 'knowledge-quality', 'transaction']],
+  ['更新这个项目的 Context', 'Update', 'Explicit', 'update', ['reading', 'audit', 'writing', 'knowledge-quality', 'transaction']],
+  ['预览按 Context 推荐架构升级，先不写入', 'Upgrade preview', 'Read only', 'upgrade', ['reading', 'upgrade', 'knowledge-quality']],
+  ['按刚才的计划升级我选定的域', 'Upgrade apply', 'Explicit', 'upgrade', ['reading', 'audit', 'upgrade', 'writing', 'knowledge-quality', 'transaction']],
   ['列出可合并内容，先不执行 Prune', 'Prune preview', 'Read only', '—', ['reading', 'audit']],
-  ['收敛我选定的文档', 'Prune', 'Explicit', 'prune', ['reading', 'audit', 'writing', 'transaction']],
+  ['收敛我选定的文档', 'Prune', 'Explicit', 'prune', ['reading', 'audit', 'writing', 'knowledge-quality', 'transaction']],
   ['预览旧账本转换', 'Migrate preview', 'Read only', 'migrate', []],
   ['按 reconfirm 迁移旧账本', 'Migrate', 'Explicit', 'migrate', ['transaction']],
   ['估算可淘汰的确认数', 'Compact preview', 'Read only', 'compact', []],
@@ -88,7 +89,7 @@ describe('published prompt contracts', () => {
     }
   })
 
-  it.each(['init', 'update', 'prune', 'migrate', 'compact'])('keeps %s executable from either entry', (name) => {
+  it.each(['init', 'update', 'upgrade', 'prune', 'migrate', 'compact'])('keeps %s executable from either entry', (name) => {
     // 命令既可由宿主直接加载，也可从主 Skill 找到。
     const command = prompt(`commands/${name}`)
     expect(headings(command)).toEqual(expect.arrayContaining(['Goal', 'Preconditions', 'Decision Table', 'Procedure', 'Output', 'Completion criteria']))
@@ -98,12 +99,15 @@ describe('published prompt contracts', () => {
   })
 
   it('distinguishes confirmation-only review, architecture application and mechanical retention', () => {
-    // 同一命令的普通维护和原位重组有不同确认条件。
+    // 维护和升级入口复用事务，确认权限不同。
     const update = prompt('commands/update')
     expect(update).toContain('stop before transaction.begin')
-    expect(update).toContain('Omit confirmedDocumentIds')
-    expect(update).toContain('zero summary.errors')
-    expect(update).toContain('exact validated')
+    const upgrade = prompt('commands/upgrade')
+    expect(upgrade).toContain('Omit confirmedDocumentIds')
+    expect(upgrade).toContain('zero summary.errors')
+    expect(upgrade).toContain('exact validated')
+    expect(upgrade).toContain('policy: upgrade')
+    expect(update).toContain('policy maintain')
     // 双指纹审批由共同事务约定规定。
     const transaction = prompt('skills/context/references/transaction')
     expect(transaction).toContain('candidateFingerprint and')
@@ -113,13 +117,55 @@ describe('published prompt contracts', () => {
     expect(prompt('commands/compact')).toContain('retention_review')
   })
 
+  it('keeps the planning and experience gates in the role handoffs', () => {
+    const plan = prompt('skills/context/references/knowledge-planning')
+    const extraction = prompt('skills/context/references/experience-extraction')
+    expect(plan.match(/^\d+\. /gm)).toHaveLength(9)
+    for (const sample of ['Small parser', 'order transition', 'Workspace scripts', 'version bumps', 'without tests'])
+      expect(plan).toContain(sample)
+    expect(extraction).toContain('Skip harmless')
+    expect(extraction).toContain('counterexample')
+    expect(extraction).toContain('named IDs')
+    expect(extraction).toContain('miss a relevant case')
+    expect(prompt('internal-roles/reflector')).toContain('read-only')
+    expect(prompt('internal-roles/investigator')).toContain('unsupported rules')
+    expect(prompt('internal-roles/recorder')).toContain('kind guidance in Writing')
+    expect(prompt('commands/init')).toContain('before staging')
+    expect(prompt('commands/upgrade')).toContain('Never begin')
+  })
+
   it('preserves the Brief and distinguishes inline handoffs from stored Feedback', () => {
     // 角色交接与持久化 Feedback 格式独立。
     const roles = prompt('skills/context/references/roles')
     expect(template(roles)).toEqual(['Goal', 'Questions', 'Scope', 'Evidence', 'Allowed writes', 'Budget', 'Expected result'])
-    expect(roles).toMatch(/Context, Observed behavior, Outcome or correction, Evidence and\s+Reuse boundary/)
+    expect(roles).toContain('Main calls `feedback.match`')
+    expect(roles).toContain('five nonempty H1 sections')
+    expect(prompt('internal-roles/reflector')).toContain('feedback.match results supplied by Main')
     expect(roles).toContain('stop dependent work')
     expect(prompt('internal-roles/reflector')).toContain('five-section format')
+  })
+
+  it('keeps legacy negotiation and candidate review instructions distinct', () => {
+    const runtime = prompt('skills/context/references/runtime')
+    const quality = prompt('skills/context/references/knowledge-quality')
+    const upgrade = prompt('skills/context/references/upgrade')
+    expect(runtime).toContain('knowledgeInspect === 1')
+    expect(runtime).toContain('REQUEST_FIELD_UNKNOWN')
+    // 统一通过 repository.inspect { capabilities: true } 协商扩展能力。
+    const examples = fromMarkdown(quality).children.flatMap(node => node.type === 'code' && node.lang === 'json' ? [JSON.parse(node.value)] : [])
+    expect(examples[0]).toMatchObject({ capability: 'repository.inspect', input: { capabilities: true } })
+    expect(examples[1]).toMatchObject({ capability: 'knowledge.inspect', input: { mode: 'check', spec: 2 } })
+    expect(quality).toContain('AUTHORING_ROUTE_OUTSIDE_TASKS')
+    expect(upgrade).toContain('Use the Upgrade command')
+    expect(upgrade).toContain('Compare their candidateFingerprint')
+    expect(prompt('commands/upgrade')).toContain('decisions only to upgrade.preview')
+    for (const command of ['compact', 'migrate'])
+      expect(prompt(`commands/${command}`)).toContain('Omit authoring')
+    // 写作指南收口硬门禁并禁止凑锚点大伞包装、跨文档重复与复读 code.paths。
+    const writing = prompt('skills/context/references/writing')
+    expect(writing).toContain('writing guidance, not a mandatory anchor checklist')
+    expect(writing).toContain('echoing `code.paths`')
+    expect(writing).toContain('one-line boundary note')
   })
 
   it.each([

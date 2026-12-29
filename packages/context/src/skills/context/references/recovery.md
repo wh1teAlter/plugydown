@@ -7,6 +7,11 @@ backup, so verify authority, the run identity, command, scope and compatible ins
 Never relabel old locks or transaction formats. A missing role, a stale session summary or a branch name
 cannot grant authority. No lock expires by time or PID.
 
+Resume with the original compatible Runtime. A run reported as update may be an Upgrade application.
+Recover the reviewed plan and frozen policy from the authorized handoff before editing or approving.
+Never add a policy to a legacy run, downgrade an upgrade to ordinary maintenance or use a new begin to resume.
+If the original grant or review context is missing, report the gap and preserve the run.
+
 ## Decision Table
 
 | Observation | Required action |

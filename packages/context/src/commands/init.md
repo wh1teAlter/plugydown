@@ -27,12 +27,15 @@ absent Context and Deep review. Treat user-selected Markdown as input and preser
 
 ## Procedure
 
-1. Inventory the implementation, tests, type and lint constraints and delivery inputs. Give Investigators
-   complementary questions about boundaries, data flow, integration and cross-cutting contracts.
-2. Resolve gaps. Begin init in deep mode with repository scope. Give one Recorder a bootstrap Brief limited
-   to the complete returned candidate. Include task routes, useful exceptions, real sources and negative tests.
-3. Validate, obtain Investigator review of the complete candidate and repository-wide coverage, and follow
-   the shared approval and commit rules. Let Runtime create the convergence baseline.
+1. Negotiate capabilities via `repository.inspect` (`capabilities: true`) even on absent Context. Have Investigator survey all nine Planning questions.
+2. Main builds the inline plan before staging. Name the single repository guide, owners and actual acceptance tasks.
+3. Ask Reflector for read-only case analysis under Extraction. Amend the plan. Stop on critical unknowns.
+4. Freeze the resolved evidence. Begin repository Deep Init with `authoring: {spec: 2, policy: init}`. Assign
+   one bootstrap Recorder the Writing guide. Write only approved Markdown inside the returned candidate.
+5. Run the candidate check and validate using Quality and Transaction. Return structural blockers to Recorder.
+6. Have Investigator independently review complete inputs and candidate. Require truthful scope and exceptions.
+7. Main replays planned questions from domain.md to answers, exceptions and checks. Follow Transaction for
+   fresh approval, commit and verification. A dry run ends at validation. Let Runtime create the baseline.
 
 ## Output
 

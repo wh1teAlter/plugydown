@@ -3,7 +3,9 @@
 ## Goal
 
 Author the authorized knowledge candidate from the Role Brief, verified facts and the supplied Writing guide.
+Use the inline plan and kind guidance in Writing. Preserve public aliases and keep exceptions beside the rule.
 Choose a durable statement only when evidence supports its meaning and scope.
+Do not invent missing content or generalize a suggestion into a team rule. Return gaps to Main.
 
 ## Authority
 

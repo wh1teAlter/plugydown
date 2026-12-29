@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 
 // 命令和角色按 AAPlugin 生成的清单与目录验证，不生成任何产品文件。
-const commands = ['init', 'update', 'prune', 'migrate', 'compact'] as const
+const commands = ['init', 'update', 'upgrade', 'prune', 'migrate', 'compact'] as const
 
 /** 主 Skill 的一条任务路由，仅供离线验收和成本统计使用。 */
 interface Route {
@@ -224,7 +224,9 @@ export async function verifyPrompts(packageRoot: string, content: string, platfo
   // Deep 场景附加一次索引和实际所需的角色，单独计量以便区分条件分支。
   const deep = Object.fromEntries(['Init', 'Update', 'Upgrade apply', 'Prune', 'Migrate'].map(name => [
     name,
-    measure([...required[name]!.inputs, 'references/roles.md', 'role-index', 'investigator', ...(name === 'Migrate' ? [] : ['recorder'])]),
+    measure([...required[name]!.inputs, 'references/roles.md', 'role-index', 'investigator', ...(name === 'Migrate' ? [] : ['recorder']), ...(name === 'Init' ? ['reflector'] : [])]),
   ]))
-  return { core: measure(['SKILL.md']), start: measure(start), required, deep }
+  // 知识升级在结构升级之外追加经验提炼指南与只读 Reflector。
+  const knowledgeUpgrade = measure([...deep['Upgrade apply']!.inputs, 'references/experience-extraction.md', 'reflector'])
+  return { core: measure(['SKILL.md']), start: measure(start), required, deep, knowledgeUpgrade }
 }

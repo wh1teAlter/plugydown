@@ -44,6 +44,7 @@ import {
   RUNS_ROOT,
 } from './repository.js'
 import { planRetention } from './retention.js'
+import { VIEW_VERSION } from './sections.js'
 import { compactJson, compareCodeUnits } from './stable-json.js'
 
 // 检查活动事务时认可的工作流命令集合。
@@ -59,8 +60,13 @@ function issueDiagnostics(graph: KnowledgeGraph, includeSource = false): readonl
   ]
 }
 
-/** 拒绝读取缺失或损坏的正式知识，优先报告原始诊断。 */
-function requireFormalReady(graph: KnowledgeGraph): void {
+/**
+ * 拒绝读取缺失或损坏的正式知识，优先报告原始诊断。
+ * @param graph - 当前调用的知识快照。
+ * @throws 结构不可用时停止查询。
+ * @remarks 只读查询建立视图前使用。
+ */
+export function requireFormalReady(graph: KnowledgeGraph): void {
   if (graph.formalState !== 'ready') {
     // 优先公开或判定的首个问题项。
     const first = graph.issues[0]
@@ -177,7 +183,7 @@ export async function repositoryInspect(root: string, request: RuntimeRequest): 
   // 构造同一合同的完整响应，亦供分页预算计算。
   const response = (items: readonly JsonObject[], cursor?: string): RuntimeResponse => runtimeResponse('repository.inspect', cursor === undefined ? 'success' : 'incomplete', {
     data: {
-      ...(input.capabilities ? { capabilities: { sections: 1, upgradePreview: 1 } } : {}),
+      ...(input.capabilities ? { capabilities: { sections: 1, upgradePreview: 1, knowledgeInspect: 1, recommendedSpec: 2, authoring: [2], pluginVersion: VIEW_VERSION } } : {}),
       context: { state: layout === 'legacy' ? 'legacy' : graph.formalState, sourceState: checked?.graph.sourceState ?? graph.sourceState, ...(graph.contextFingerprint === undefined ? {} : { fingerprint: graph.contextFingerprint }) },
       meta: { state: graph.metaState, layout },
       ...(graph.formalState === 'absent' ? {} : { counts: { ...graph.counts } }),
