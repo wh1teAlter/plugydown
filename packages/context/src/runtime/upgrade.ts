@@ -28,7 +28,7 @@ async function externalDocuments(root: string, files: readonly string[]) {
 }
 
 /** 逐项记录出站和入站引用；域外文档只提供调用方事实。 */
-async function references(root: string, graph: KnowledgeGraph, index: MarkdownIndex, ids: Set<string>, external: Awaited<ReturnType<typeof externalDocuments>>): Promise<JsonObject[]> {
+async function references(root: string, graph: KnowledgeGraph, index: MarkdownIndex, ids: Set<string>, repository: boolean, external: Awaited<ReturnType<typeof externalDocuments>>): Promise<JsonObject[]> {
   // 域内出站与范围外入站的可审阅事实。
   const rows: JsonObject[] = []
   // 文档只在本次盘点中参与入链检查。
@@ -37,7 +37,9 @@ async function references(root: string, graph: KnowledgeGraph, index: MarkdownIn
     for (const link of view.links) {
       // 仅记录与目标范围有关的引用。
       const result = await index.resolve(root, path, link)
-      if (selected || (typeof result.targetDocumentId === 'string' && ids.has(result.targetDocumentId))) {
+      // 目标文档已退役时无法匹配 ID。只在全仓盘点纳入明确指向 Context 的缺失入链。
+      const retired = repository && result.reason === 'TARGET_MISSING' && typeof result.path === 'string' && result.path.startsWith('context/')
+      if (selected || retired || (typeof result.targetDocumentId === 'string' && ids.has(result.targetDocumentId))) {
         const { path: targetPath, ...linkFacts } = result
         rows.push({ type: 'link', path, direction: selected ? 'outgoing' : 'incoming', ...linkFacts, ...(targetPath ? { targetPath } : {}) })
       }
@@ -51,12 +53,14 @@ function directHash(view: Markdown, section: Section): string {
   return sha256(view.bytes.subarray(section.startByte, section.directEndByte))
 }
 
-/** 比较标题行后的直属正文，用于识别仅调整层级或位置的显式锚点节。 */
-function bodyAfterHeadingHash(view: Markdown, section: Section): string {
-  // 跳过标题自身字节，只比较该节的直属正文内容。
-  const nl = view.bytes.indexOf(0x0A, section.headingByte)
-  const start = nl === -1 || nl >= section.directEndByte ? section.directEndByte : nl + 1
-  return sha256(view.bytes.subarray(start, section.directEndByte))
+/** 只忽略 ATX 标题层级，链接、行内标记、Setext 下划线和标题后的原始字节均须保持。 */
+function sameHeadingAndBody(before: Markdown, old: Section, after: Markdown, next: Section): boolean {
+  /** AST 止点统一处理多行标题、CR、LF 及混合换行。 */
+  function source(view: Markdown, section: Section): string {
+    return view.bytes.toString('utf8', section.headingByte, section.headingEndByte).replace(/^( {0,3})#{1,6}(?=[ \t]|$)/, '$1#')
+  }
+  return source(before, old) === source(after, next)
+    && before.bytes.subarray(old.headingEndByte, old.directEndByte).equals(after.bytes.subarray(next.headingEndByte, next.directEndByte))
 }
 
 /** 仅当旧节显式锚点与直属正文均无变化时自动匹配唯一目标节，免去样板映射。 */
@@ -70,7 +74,7 @@ function anchorPreservedTarget(before: Markdown, after: Markdown, old: Section):
     return undefined
   if (old.blocks.some(block => after.targets.get(block.name) !== 'block'))
     return undefined
-  return old.title === first.title && bodyAfterHeadingHash(before, old) === bodyAfterHeadingHash(after, first) ? first : undefined
+  return old.title === first.title && sameHeadingAndBody(before, old, after, first) ? first : undefined
 }
 
 /** 旧地址到候选地址的精确映射；未能证明不变时必须由角色解释去向。 */
@@ -161,7 +165,7 @@ export async function upgradePreview(root: string, request: RuntimeRequest): Pro
   // 旧文档视图独立于候选。
   const original = new MarkdownIndex(live)
   // 保留旧入口及全部已知调用方。
-  const originalLinks = await references(root, live, original, ids, external)
+  const originalLinks = await references(root, live, original, ids, scope.kind === 'repository', external)
   // 范围、来源与引用共同约束本轮计划。
   const snapshotFingerprint = sha256(compactJson({
     upgradePreview: 1,
@@ -183,7 +187,7 @@ export async function upgradePreview(root: string, request: RuntimeRequest): Pro
   // 候选链接只能在同一候选图中解析。
   const index = runId ? new MarkdownIndex(candidate) : original
   // 重新检查实际候选的所有相关入口。
-  const links = runId ? await references(root, candidate, index, ids, external) : originalLinks
+  const links = runId ? await references(root, candidate, index, ids, scope.kind === 'repository', external) : originalLinks
   // 仅本次角色审查提供的去向，不持久化。
   const decisions = new Map<string, SectionDecision>()
   for (const decision of input.decisions ?? []) {

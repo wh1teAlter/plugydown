@@ -35,9 +35,9 @@ Require ready Context. Follow the Skill's state rules first. A format 1 installa
    with fresh Git evidence. Use requiredContext for reading. Out-of-scope impact never expands authorization.
 2. Classify each relevant Document as accurate, needs edit or not verified. Only actually reviewed accurate
    IDs may enter confirmedDocumentIds at begin for ordinary Update. Omit the field when empty.
-3. Begin update with spec 2 policy maintain in the chosen mode. One Recorder in synchronize mode edits only the affected candidate
-   Markdown, routes and citations under Writing. A listed ID may still need editing. For authorized Feedback
-   use promote mode and follow Roles and Extraction. Keep failed or unpromoted Feedback.
+3. Begin update with policy maintain in the chosen mode. For confirmation alone skip Writing and Recorder.
+   If prose must change, load Writing and assign one synchronize Recorder only the authorized candidate Markdown,
+   routes and citations. For authorized Feedback use promote mode and follow Roles and Extraction. Keep failed or unpromoted Feedback.
 4. Validate the full candidate. Review each new record,
    including confirmation-only IDs, and follow Transaction through fresh approval, commit and verification.
 

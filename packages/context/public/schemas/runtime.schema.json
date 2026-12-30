@@ -390,6 +390,9 @@
                 },
                 "capabilities": {
                   "const": true
+                },
+                "capabilityVersion": {
+                  "const": 2
                 }
               },
               "not": {
@@ -405,6 +408,10 @@
               },
               "dependentSchemas": {
                 "capabilities": {
+                  "type": "object",
+                  "maxProperties": 1
+                },
+                "capabilityVersion": {
                   "type": "object",
                   "maxProperties": 1
                 }
@@ -1034,7 +1041,6 @@
                 "authoring": {
                   "type": "object",
                   "required": [
-                    "spec",
                     "policy"
                   ],
                   "additionalProperties": false,
@@ -2056,8 +2062,7 @@
               "type": "object",
               "required": [
                 "mode",
-                "scope",
-                "spec"
+                "scope"
               ],
               "additionalProperties": false,
               "properties": {
@@ -2159,6 +2164,53 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 4096
+            },
+            "format": {
+              "const": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "protocol",
+            "capability",
+            "input",
+            "format"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "protocol": {
+              "const": "plugydown.context.runtime"
+            },
+            "capability": {
+              "const": "knowledge.inspect"
+            },
+            "input": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mode",
+                "kind"
+              ],
+              "properties": {
+                "mode": {
+                  "const": "template"
+                },
+                "spec": {
+                  "const": 2
+                },
+                "kind": {
+                  "enum": [
+                    "domain",
+                    "architecture",
+                    "decision",
+                    "guide",
+                    "reference",
+                    "reflection"
+                  ]
+                }
+              }
             },
             "format": {
               "const": 1
@@ -2477,39 +2529,63 @@
                   }
                 },
                 "capabilities": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "sections",
-                    "upgradePreview",
-                    "knowledgeInspect",
-                    "recommendedSpec",
-                    "authoring",
-                    "pluginVersion"
-                  ],
-                  "properties": {
-                    "sections": {
-                      "const": 1
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "sections",
+                        "upgradePreview"
+                      ],
+                      "properties": {
+                        "sections": {
+                          "const": 1
+                        },
+                        "upgradePreview": {
+                          "const": 1
+                        }
+                      }
                     },
-                    "upgradePreview": {
-                      "const": 1
-                    },
-                    "knowledgeInspect": {
-                      "const": 1
-                    },
-                    "recommendedSpec": {
-                      "const": 2
-                    },
-                    "authoring": {
-                      "const": [
-                        2
-                      ]
-                    },
-                    "pluginVersion": {
-                      "type": "string",
-                      "minLength": 1
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "sections",
+                        "upgradePreview",
+                        "knowledgeInspect",
+                        "recommendedSpec",
+                        "authoring",
+                        "pluginVersion",
+                        "templates"
+                      ],
+                      "properties": {
+                        "sections": {
+                          "const": 1
+                        },
+                        "upgradePreview": {
+                          "const": 1
+                        },
+                        "knowledgeInspect": {
+                          "const": 1
+                        },
+                        "recommendedSpec": {
+                          "const": 2
+                        },
+                        "authoring": {
+                          "const": [
+                            2
+                          ]
+                        },
+                        "pluginVersion": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "templates": {
+                          "const": 1
+                        }
+                      }
                     }
-                  }
+                  ]
                 }
               }
             },
@@ -5973,6 +6049,9 @@
                           },
                           "targetKey": {
                             "$ref": "#/$defs/sha256"
+                          },
+                          "targetDocumentId": {
+                            "$ref": "#/$defs/documentId"
                           }
                         }
                       }
@@ -6107,6 +6186,111 @@
               }
             }
           ]
+        },
+        {
+          "type": "object",
+          "required": [
+            "protocol",
+            "capability",
+            "status",
+            "format",
+            "data"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "protocol": {
+              "const": "plugydown.context.runtime"
+            },
+            "capability": {
+              "const": "knowledge.inspect"
+            },
+            "status": {
+              "const": "success"
+            },
+            "format": {
+              "const": 1
+            },
+            "data": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "spec",
+                "kind",
+                "body",
+                "pathPattern",
+                "frontMatter",
+                "questions"
+              ],
+              "properties": {
+                "spec": {
+                  "const": 2
+                },
+                "kind": {
+                  "enum": [
+                    "domain",
+                    "architecture",
+                    "decision",
+                    "guide",
+                    "reference",
+                    "reflection"
+                  ]
+                },
+                "body": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "repositoryGuide": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "pathPattern": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "frontMatter": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "questions": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^ctx-[a-z0-9-]+$"
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "dependentSchemas": {
+                "repositoryGuide": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "domain"
+                    }
+                  }
+                }
+              },
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "domain"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "repositoryGuide": {}
+                },
+                "required": [
+                  "repositoryGuide"
+                ]
+              }
+            }
+          }
         }
       ]
     }

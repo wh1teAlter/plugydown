@@ -78,11 +78,14 @@ describe('read queries', () => {
     await fs.mkdir(path.join(root, `.scratch/runs/${runId}`), { recursive: true })
     await fs.writeFile(path.join(root, `.scratch/runs/${runId}/manifest.json`), JSON.stringify({ kind: 'plugydown.context.transaction', format: 1, runId, command: '/tmp', phase: '/tmp' }))
 
-    const inspect = await call(root, 'repository.inspect', {})
-
-    expect(inspect.data?.activeRun).toBeUndefined()
-    expect(inspect.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'ACTIVE_RUN_INVALID', severity: 'warning' })]))
-    expect(JSON.stringify(inspect)).not.toContain('/tmp')
+    // 普通检查与协商都可能同时返回 ready 和损坏运行的警告，不能只看 activeRun。
+    for (const input of [{}, { capabilityVersion: 2 }, { capabilities: true }]) {
+      const inspect = await call(root, 'repository.inspect', input)
+      expect(inspect).toMatchObject({ status: 'success', data: { context: { state: 'ready' } } })
+      expect(inspect.data?.activeRun).toBeUndefined()
+      expect(inspect.diagnostics).toContainEqual(expect.objectContaining({ code: 'ACTIVE_RUN_INVALID', severity: 'warning' }))
+      expect(JSON.stringify(inspect)).not.toContain('/tmp')
+    }
   })
 
   it('rejects a lock owner that the transaction plane would call corrupt', async () => {
@@ -97,10 +100,12 @@ describe('read queries', () => {
     // 清单即使合法，也不能把缺少锁格式标识的所有者误判为活动事务。
     for (const owner of [{ runId }, { kind: 'plugydown.context.lock', format: 1, runId, extra: 1 }]) {
       await fs.writeFile(path.join(root, '.scratch/locks/context-write/owner.json'), JSON.stringify(owner))
-      const inspect = await call(root, 'repository.inspect', {})
-
-      expect(inspect.data?.activeRun).toBeUndefined()
-      expect(inspect.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'WRITE_LOCK_INVALID' })]))
+      for (const input of [{}, { capabilityVersion: 2 }, { capabilities: true }]) {
+        const inspect = await call(root, 'repository.inspect', input)
+        expect(inspect).toMatchObject({ status: 'success', data: { context: { state: 'ready' } } })
+        expect(inspect.data?.activeRun).toBeUndefined()
+        expect(inspect.diagnostics).toContainEqual(expect.objectContaining({ code: 'WRITE_LOCK_INVALID', severity: 'warning' }))
+      }
     }
   })
 

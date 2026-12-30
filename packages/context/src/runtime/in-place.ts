@@ -1,9 +1,30 @@
 import type { KnowledgeGraph } from './graph.js'
+import type { Markdown } from './markdown.js'
 import { Buffer } from 'node:buffer'
 import { frontMatterFingerprint } from './document.js'
 import { MarkdownIndex } from './markdown.js'
 import { RuntimeFault } from './protocol.js'
 import { readTree } from './repository.js'
+
+/**
+ * 判断旧地址是否保持可定位，区分标题与普通块。
+ * @param before - 已发布文档的视图。
+ * @param after - 同路径的候选视图，缺失表示原路径已失效。
+ * @param strict - 原位升级也拒绝原本就有歧义的地址。
+ * @returns 每个有效旧名称仍指向同类唯一目标时为真。
+ * @throws 纯比较不抛出异常。
+ * @remarks 普通维护和原位升级共用，语义等价仍需审阅。
+ */
+export function preservesAddresses(before: Markdown, after: Markdown | undefined, strict: boolean): boolean {
+  for (const [name, from] of before.targets) {
+    if (!strict && !from)
+      continue
+    const to = after?.targets.get(name)
+    if (!from || !to || (from === 'block') !== (to === 'block'))
+      return false
+  }
+  return true
+}
 
 /**
  * 按原始字节核对原位升级的授权和身份。
@@ -34,13 +55,8 @@ export async function assertInPlace(root: string, live: KnowledgeGraph, candidat
     const after = copies.get(doc.path)
     if (!next || !after || !before || before.mode !== after.mode || doc.path !== next.path)
       throw new RuntimeFault('PREVIEW_SCOPE_CHANGED', 'Preserve identities, paths and permissions.', doc.path)
-    if (preserve && ids.has(doc.id)) {
-      for (const [name, from] of prior.view(doc).targets) {
-        const to = updated.view(next).targets.get(name)
-        if (!from || !to || (from === 'block') !== (to === 'block'))
-          throw new RuntimeFault('PUBLIC_ADDRESS_CHANGED', 'Preserve public headings and block addresses.', doc.path)
-      }
-    }
+    if (preserve && ids.has(doc.id) && !preservesAddresses(prior.view(doc), updated.view(next), true))
+      throw new RuntimeFault('PUBLIC_ADDRESS_CHANGED', 'Preserve public headings and block addresses.', doc.path)
     // 仅允许正文变化，保留完整头部字节（含 BOM 和原换行）。
     const prefix = before.bytes.subarray(0, before.bytes.length - Buffer.byteLength(doc.rawBody))
     const updatedPrefix = after.bytes.subarray(0, after.bytes.length - Buffer.byteLength(next.rawBody))

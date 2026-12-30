@@ -24,10 +24,11 @@ AGENTS.md, host rules, Skills, architecture notes or business code.
    Match their live contextFingerprint. Keep each snapshotFingerprint under its capability name.
    Classify each document as keep, structure, extract, defer or separate grant.
    Separate evidence drift from structural gaps. Resolve critical missing facts first. For knowledge depth
-   also consult [Extraction](experience-extraction.md). If an old public name conflicts with a new role, defer.
+   consult [Extraction](experience-extraction.md) when supported cases exist. If an old public name conflicts with a new role, defer.
    Keep the original scope, external inventory, paths, IDs and beforeHash.
    Trace Domain routes, headings, explicit anchors, outgoing links, inbound callers, requires, related and sources.
-   Outside callers include Context and the named external files only. State what was not scanned.
+   Outside callers include Context and named external files only. Use repository scope to detect links
+   to retired Context paths. Report coverage limits. A supersedes relation cannot redirect a URL.
 2. Use outlines and references to locate the relevant content. Review complete affected originals, source facts,
    conditions, reasons, exceptions and negative tests. For unclear facts obtain a read-only Investigator review.
    Treat byte-identical inventory rows and changed=0 as the baseline. Propose changes separately.
@@ -40,9 +41,11 @@ AGENTS.md, host rules, Skills, architecture notes or business code.
 ## Candidate comparison
 
 Only authorized Upgrade apply uses a Deep Update transaction. Recompute both live snapshots before begin.
+When narrowing a repository plan to one domain, regenerate both scoped snapshots. Compare affected
+IDs, callers and evidence to the reviewed subset. Stop for review if intent or impact changes.
 For each candidate comparison, pass the same runId and frozen scope to both queries. Only upgrade.preview
 accepts externalPaths, decisions and its original snapshotFingerprint. For knowledge.inspect send only
-mode, spec, scope and runId inside input. Keep budget and cursor at the top level.
+mode, scope and runId inside input. Keep budget and cursor at the top level.
 With runId, upgrade.preview reports the live contextFingerprint and knowledge.inspect reports the candidate
 tree. Compare their candidateFingerprint values instead. Candidate bytes may change during validation as
 Runtime derives records. Compare both fresh candidate fingerprints with validate only on ready_for_review.
@@ -60,10 +63,9 @@ Stop on dry_run or no_change. Neither outcome leaves a candidate to inspect.
 
 ## Output
 
-Give a per-Document summary and compact JSON containing target spec, scope, depth, externalPaths, both named snapshot fingerprints and the
-affected Documents. Include documentId, path, beforeHash, old-to-new mapping, reasons, callers, evidence,
-conflicts, unknowns, skipped work and estimated costs. Distinguish bytes from estimated tokens.
-For external files suggest ownership and deduplication while keeping host-specific semantics in place.
+Report the selected scope, proposed changes, risks and decisions needed. Group unchanged work.
+Keep both named snapshots, externalPaths, beforeHash, callers, evidence and section mappings in
+the review. Return the full trace or JSON only on request. Never edit external files.
 
 ## Completion criteria
 

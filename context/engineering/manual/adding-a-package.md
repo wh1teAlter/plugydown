@@ -1,7 +1,7 @@
 ---
 schema: plugydown.context.document/v1
 id: engineering.adding-a-package
-description: How to add a product under packages/ and a matching package Domain, including shared catalog use and the CI/release integration that workspace discovery does not provide automatically.
+description: "接入独立产品时，检查包身份、脚本、构建、发布和知识入口。判断哪些步骤仍然只覆盖 Context。"
 kind: guide
 domain: engineering
 relations:
@@ -22,52 +22,30 @@ code:
 ---
 
 <a id="ctx-onboarding"></a>
-# Adding a package
+# 新增一个可独立交付的子包
 
-Use this procedure when introducing a new product package under `packages/<name>` and its matching `package-<name>`
-Domain so it integrates cleanly with the shared catalog, AAPlugin boundaries, CI checks, and release namespace.
+结束时应该能指出它由哪个命令构建、哪个检查会因它失败，以及谁选择它的发布目录。只在 workspace 列表里看到它还不够。
+
+<a id="ctx-applicability"></a>
+## 什么时候值得拆包
+
+建议用独立的用户任务、交付单元和验收责任来判断是否拆包。只给现有产品多一个命令、角色或宿主资源，优先沿用现有包。通用构建能力缺口先走[框架调查](../design/aaplugin-boundaries.md#ctx-gaps)。
 
 <a id="ctx-procedure"></a>
-## Onboarding steps
+## 按接入顺序检查
 
-1. Create the product in `packages/<name>` with its own package identity, ESM configuration and Node 24+ requirement.
-   Add it to the [root inventory](../../../README.md). Workspace discovery already covers the directory pattern.
-2. Reuse the [workspace catalog](../../../pnpm-workspace.yaml). Any new AAPlugin dependency must have an exact catalog
-   version. Keep the product implementation in its package; do not copy Context's Runtime or turn it into an implicit
-   shared framework.
-3. Declare canonical AAPlugin inputs, the Platforms actually supported, any explicit unique Runtime entry and official
-   Hook handlers. Use public Extension/Contributor contracts for package-specific integration. Do not write manifests
-   or post-process `dist/`.
-4. Supply package scripts so root recursive gates include it. Add risk-appropriate offline tests and a complete-unit
-   delivery check. Extend the [CI comparison](../design/workspace-and-delivery.md#ctx-ci) for this output.
-5. If publication is needed, extend the [release workflow](../../../.github/workflows/release.yml) or provide a
-   package-specific one with its own namespace. Merely placing the package in the workspace does not change the
-   Context-only version/tag/map assumptions in `release.yml`.
-6. Through an authorized Context transaction, create `context/package-<name>/domain.md`. Its id and domain are
-   `package-<name>`; child IDs begin with that prefix. Add only the populated standard category directories.
-7. Keep implementation and acceptance documents in that package Domain. Link shared tooling to `engineering`, and
-   coding/testing requirements to `development-standards`. A genuinely new shared contract belongs in a shared Domain
-   once; do not duplicate it in every package.
-8. Validate graph relations, document placement and source declarations before committing the candidate. Cite real
-   tracked source paths such as `packages/<name>/src/**`, not generated or ignored output. Keep descriptions useful
-   for selecting a small reading frontier. Link task questions to stable addresses in the owning Documents.
-   Keep branches and evidence beside the rule. See
-   [writing guidance](../../package-context/design/knowledge-and-safety.md#ctx-spec2).
+1. 在 `packages/<name>/` 声明产品身份、Node.js 24+ 和 ESM，更新[产品清单](../../../README.md)。通过[共享 catalog](../../../pnpm-workspace.yaml)管理依赖，AAPlugin 使用精确版本。
+2. 按[全仓交付要求](../../../AGENTS.md)，用同一份源码通过 AAPlugin 交付 Claude Code、Codex、Cursor、Antigravity、OpenCode 和 Pi。声明命令、Skill、六个平台和所需扩展。需要 Runtime 时给出唯一明确的可执行入口，Hook 交给官方扩展。保持 `aaplugin build` 为唯一构建命令。
+3. 实现相应的类型、测试、构建、校验、检查与交付脚本。运行根任务，确认新包真的参与，特别检查 `--if-present` 跳过的项。
+4. 核对[双构建选择范围](../design/workspace-and-delivery.md#ctx-ci)。如需正式发布，明确增加新产品的版本来源、交付目录、发布目标和重试规则，避免覆盖 Context 的分支或标签。修改 CI 和实际发布各自需要授权。
+5. 在获准的 Context 候选中创建 `context/package-<name>/domain.md`，域名和 ID 与目录一致。按任务链接到有直接答案的标题。跨包约束链接已有文档，别复制整份规范。
 
 <a id="ctx-acceptance"></a>
+## 用一个失败用例证明验收接通
+
+`pnpm -r list --depth -1` 能找到包，根检查能运行它的脚本。用隔离夹具证明缺少关键资源能触发失败。逐一核对六个宿主的交付根、隐藏文件、权限、许可证与两次构建输出。缺少哪一份就报告哪一份未通过，列出受限能力和原因。知识图、路由和来源可验证。未接通发布时，明确说明当前仅支持本地构建。
+
 <a id="ctx-evidence"></a>
-## Observable completion and verification
+## 从哪里核对
 
-Onboarding is complete when:
-
-- exact AAPlugin dependency pins exist in [pnpm-workspace.yaml](../../../pnpm-workspace.yaml) with no `file:` or Git
-  URL references;
-- root recursive gates in [package.json](../../../package.json) execute the new package's scripts and
-  [ci.yml](../../../.github/workflows/ci.yml) compares repeated-build bytes/modes and inspect reports for its delivery
-  output;
-- any release target uses an explicit namespace and unit map in [release.yml](../../../.github/workflows/release.yml)
-  rather than reusing Context's branches; and
-- `graph.validate` passes on the new `package-<name>` Domain.
-
-The package Domain is a routing boundary, not proof that every file or capability has been reviewed. Record host
-acceptance separately from automated checks and declare unsupported delivery capabilities explicitly.
+[根脚本](../../../package.json)决定委派方式，[CI](../../../.github/workflows/ci.yml)决定比较范围，[release](../../../.github/workflows/release.yml)决定发布目标。若目录布局有疑问，查[知识文档放置规则](../../package-context/design/knowledge-and-safety.md#ctx-placement)。

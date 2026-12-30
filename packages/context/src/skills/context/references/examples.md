@@ -31,7 +31,7 @@ from the target checkout. Follow the selected route even when adapting a request
 ## Wire examples
 
 After ordinary inspection, the separate capability probe in [Runtime](runtime.md) can receive this strict
-older reply. Only this diagnostic on that probe permits the old frontier fallback.
+older reply. Use the legacy probe after this diagnostic on capabilityVersion 2. Fall back to frontier only after both probes reject their field.
 
 ```json
 {"protocol":"plugydown.context.runtime","format":1,"capability":"repository.inspect","status":"failed","diagnostics":[{"code":"REQUEST_FIELD_UNKNOWN","severity":"error","message":"repository.inspect input contains an unknown field."}]}

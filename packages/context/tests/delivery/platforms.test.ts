@@ -197,7 +197,12 @@ describe('published six-platform Context delivery', () => {
     expect(expected).toBeLessThan(previousReadBytes)
     expect(actual.required['Upgrade preview']!.inputs).not.toContain('references/transaction.md')
     expect(actual.deep['Upgrade apply']!.inputs).toEqual(expect.arrayContaining(['upgrade', 'recorder', 'investigator', 'references/roles.md']))
-    expect(actual.deep.Init!.inputs).toContain('reflector')
+    expect(actual.deep.Init!.inputs).not.toContain('reflector')
+    expect(actual.experienceInit.inputs).toEqual(expect.arrayContaining(['reflector', 'references/experience-extraction.md']))
+    expect(actual.preflight.Update!.inputs).not.toContain('references/transaction.md')
+    expect(actual.required.Update!.inputs).toContain('references/transaction.md')
+    expect(actual.required.Update!.inputs).not.toContain('references/writing.md')
+    expect(actual.deep.Update!.inputs).toContain('references/writing.md')
     expect(actual.knowledgeUpgrade.bytes).toBeGreaterThan(actual.deep['Upgrade apply']!.bytes)
     expect(actual.deep.Migrate!.inputs).not.toContain('recorder')
     expect(actual.deep.Update!.inputs).not.toContain('references/upgrade.md')
@@ -337,10 +342,11 @@ function withoutCursorRoles() {
     await fs.mkdir(path.join(clean, '.git'))
     await writeContext(clean, [{
       ...SERVICE_DOMAIN,
-      body: '# Service\n\nCheck service rules here.\n\n<a id="ctx-tasks"></a>\n<a id="ctx-repo-guide"></a>\n## Verify\n\nCheck [service](../../src/service.ts).\n',
+      body: '# Service\n\nCheck service rules here.\n\n<a id="ctx-scope"></a>\n## Scope\nService only.\n\n<a id="ctx-tasks"></a>\n## Tasks\n[Check](#ctx-repo-guide)\n\n<a id="ctx-repo-guide"></a>\n## Verify\n\nCheck [service](../../src/service.ts).\n',
     }])
     const current = await launch(clean)
     expect(current.systemMessage).toBeUndefined()
+    expect(current.hookSpecificOutput.additionalContext).toContain('Repository guide: service#ctx-repo-guide')
     expect(current.hookSpecificOutput.additionalContext).not.toContain('Possible knowledge upgrade')
     expect(await fs.readdir(data)).toEqual([])
   })

@@ -22,36 +22,25 @@ selected, reviewed plan. Require ready format 1, the negotiated preview and spec
 |---|---|
 | Direct invocation without a reviewed grant, general interest or 先不写入 | Only inspect and plan. Never begin, resume, collect Git evidence, stage, dry-run or write Feedback |
 | Structure only | Organize verified answers and routes. Defer unsupported requirements |
-| Knowledge improvement | Use Extraction and a read-only Reflector to investigate trade-offs, history, experience and counterexamples |
+| Knowledge improvement | Check trade-offs and counterexamples. Use Extraction and a read-only Reflector for evidenced cases |
 | Partial selection | Bind one batch. Report remaining scope as unchecked unless assessed separately |
 | New files, moves, changed declarations, cross-document merges or changed decisions | Separate authorization for Update, promotion or Prune. Refresh the plan afterwards |
 
 ## Procedure
 
-Follow Upgrade and Quality. Preview all selected inputs before proceeding. Stop after the plan unless the
-user has authorized that reviewed selection. Follow Transaction for evidence, begin, validation and approval.
-For authorized application only, use repository, domains or documents scope and Deep Update with
-`authoring: {spec: 2, policy: upgrade}`. Assign one synchronize Recorder and an independent Investigator review.
-
-### Apply the selected plan
-
-- Recompute the scoped plan under Upgrade. Compare original bytes, sources, inbound callers and decisions.
-  Recheck both live snapshots before begin. If stale, refresh and show differences before relying on authorization.
-  Skip unchanged work. Never reuse old approval.
-- Freeze the exact scope and include named external files in evidencePaths. Omit confirmedDocumentIds.
-  Preserve all paths, IDs, permissions, front matter, relationships, sources and public addresses.
-  Obtain separate authorization for changes to any of them.
-- Before validate, follow Candidate comparison in the Upgrade guide. Read all destination
-  rows. Unchanged 1:1 anchor-preserved heading moves auto-match; supply `decisions` for every remaining
-  edited, split, merged or dropped old section. Each row has documentId, from (old sectionId),
-  to (one or more candidate #names or temporary IDs), action (keep, move, merge, reference or defer) and reason.
-  Check block targets, prior aliases and unchanged sections too. Keep mappings in review material only.
-- Require zero summary.errors in both completed candidate checks, complete mappings, no deferred critical decision and verified target meaning.
-  Extract any authorized dry-run diff before cleanup. On the formal run compare afterHash, scope, evidence and
-  actual diffs with the reviewed plan. Show material differences and pause on expanded scope or changed intent.
-- Stop on dry_run or no_change. On ready_for_review repeat both checks. Send decisions only to upgrade.preview. Require
-  the exact validated candidateFingerprint and Investigator review before Main approves both fingerprints.
-  Mechanical success alone cannot establish semantic approval.
+1. Follow Upgrade and Quality to compare live evidence and return a scoped plan. Stop unless authorized
+   to apply it. Recheck both snapshots before begin. Refresh stale plans and skip unchanged work.
+2. For application, freeze the reviewed scope and external evidencePaths under Transaction. Use Deep Update
+   with `authoring: {policy: upgrade}`. Omit confirmedDocumentIds. Give one synchronize Recorder
+   the Writing guide and selected templates. Preserve all identities, front matter, permissions and addresses.
+3. Before validate require zero summary.errors in both candidate checks. Inspect destinations, aliases,
+   block targets, callers and unchanged sections. For every old section without a verified automatic match,
+   send decisions only to upgrade.preview with documentId, from, to (one or more IDs or #anchors), action
+   (keep, move, merge, reference or defer) and reason. Unresolved conflicts block approval.
+4. Capture an authorized dry-run diff before cleanup. Stop on dry_run or no_change. On ready_for_review
+   repeat both checks and require the exact validated candidateFingerprint. Compare afterHash, evidence and
+   diffs with the reviewed plan. Pause on changed intent. Require Investigator review before Main approves
+   both fingerprints.
 
 ## Output
 

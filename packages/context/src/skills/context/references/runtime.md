@@ -34,26 +34,25 @@ Nonzero exit or malformed output is a transport failure. Preserve any active run
 
 ## Negotiate extensions
 
-On ready Context (or before absent Init/Status) send this separate probe after ordinary inspection. Recheck activeRun and the tree fingerprint.
-Restart inspection on change. Do not add extension fields to old requests.
+On every inspect, including probes, check diagnostics first. WRITE_LOCK_INVALID or ACTIVE_RUN_INVALID
+can occur without activeRun even on success. Stop and preserve the run for [Recovery](recovery.md).
+For ready Context or before absent Init probe separately. Recheck activeRun and the tree fingerprint.
+Restart inspection on change.
 
 ```json
-{"protocol":"plugydown.context.runtime","format":1,"capability":"repository.inspect","input":{"capabilities":true}}
+{"protocol":"plugydown.context.runtime","format":1,"capability":"repository.inspect","input":{"capabilityVersion":2}}
 ```
 
-Use native sections only for `data.capabilities.sections === 1`, structural preview only for
-`data.capabilities.upgradePreview === 1`, and spec 2 checks only when `data.capabilities.knowledgeInspect === 1`,
-`recommendedSpec === 2` and `authoring` contains `2` (see [Quality](knowledge-quality.md)). Only a single
-`REQUEST_FIELD_UNKNOWN` diagnostic on this exact probe identifies a strict older peer. Keep
-[frontier reads](reading.md) on unsupported installations. Require an updated delivery for structural or spec 2
-checks. Propagate all other errors, including failures after successful negotiation. An upgrade command first
-returns a plan unless an explicit reviewed selection is ready.
+Require version 1 for sections and upgradePreview. For Spec 2 also require knowledgeInspect and templates
+at version 1, recommendedSpec 2 and authoring containing 2.
+Only a single REQUEST_FIELD_UNKNOWN on this probe permits the legacy probe `{"capabilities":true}`
+for sections and upgradePreview. If that probe has the same single rejection, use [frontier reads](reading.md).
+Propagate all other errors. Never drop a policy. Missing features require a matching installation.
 
 ## Find the selected workflow
 
-All routes in the main Skill use paths relative to its own directory, even from a command Skill. For a named
-command read the installed Markdown below, replacing NAME with the lower-case command. Skip this lookup when the
-host already supplied that body. Never invoke a slash command recursively or infer authorization from loading it.
+Resolve paths from the main Skill directory, even in a command Skill. Replace NAME with the lower-case
+command. Skip lookup if the host supplied the body. Never invoke recursively or infer authorization.
 
 | Host | Command body relative to skills/context/ |
 |---|---|
@@ -62,8 +61,4 @@ host already supplied that body. Never invoke a slash command recursively or inf
 | OpenCode | `../../commands/NAME.md`, except init uses `../../commands/context-init.md` |
 | Pi | `../../prompts/NAME.md`, except compact uses `../../prompts/context-compact.md` |
 
-Use the selected guide for operation-specific inputs. [Reading](reading.md) covers discovery, sections, budgets
-and cursors. [Audit](audit.md) covers confirmations and CI. [Upgrade](upgrade.md) covers plan and candidate
-comparisons. [Transaction](transaction.md) covers Git evidence, actions and approval.
-[Examples](examples.md) includes complete wire exchanges. The installed `schemas/runtime.schema.json` defines
-the closed shapes. Read only the material relevant to the selected task.
+Use schemas/runtime.schema.json for closed request and response shapes.

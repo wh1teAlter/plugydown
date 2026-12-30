@@ -77,7 +77,7 @@ export function promptRoutes(skill: string): Route[] {
     assert.equal(guides.includes('transaction.md'), writes, name)
     if (writes)
       assert(command !== '—', name)
-    if (name.endsWith(' preview') || name === 'Read' || name === 'Audit')
+    if (name.endsWith(' preview') || name === 'Read' || name === 'Audit' || name === 'Status')
       assert.equal(authority, 'Read only', name)
     return { name, intent, authority, command, guides }
   })
@@ -174,7 +174,7 @@ export async function verifyPrompts(packageRoot: string, content: string, platfo
     }
   }
   assert.deepEqual(reachable, new Set(files.keys()), 'Unreachable prompt guide')
-  for (const name of ['runtime', 'upgrade', 'examples', 'transaction'])
+  for (const name of ['runtime', 'upgrade', 'examples', 'transaction', 'writing', 'knowledge-quality'])
     assert(examples.has(`references/${name}.md`), `Missing JSON examples in ${name}`)
   // 根据随插件交付的调用参考定位各宿主命令正文。
   const runtime = files.get('references/runtime.md')!
@@ -221,12 +221,18 @@ export async function verifyPrompts(packageRoot: string, content: string, platfo
     route.name,
     measure([...start, ...route.guides.map(name => `references/${name}`), ...(route.command === '—' ? [] : [route.command])]),
   ]))
-  // Deep 场景附加一次索引和实际所需的角色，单独计量以便区分条件分支。
+  // 确认分支不加载写作材料，首次评估只读操作入口与检查指南。
+  const preflight = Object.fromEntries(routes.map(route => [
+    route.name,
+    measure(required[route.name]!.inputs.filter(name => name !== 'references/transaction.md')),
+  ]))
+  // Deep 场景按有正文编辑计算。Migrate 无作者，经验提炼为条件分支。
   const deep = Object.fromEntries(['Init', 'Update', 'Upgrade apply', 'Prune', 'Migrate'].map(name => [
     name,
-    measure([...required[name]!.inputs, 'references/roles.md', 'role-index', 'investigator', ...(name === 'Migrate' ? [] : ['recorder']), ...(name === 'Init' ? ['reflector'] : [])]),
+    measure([...required[name]!.inputs, 'references/roles.md', 'role-index', 'investigator', ...(name === 'Migrate' ? [] : ['references/writing.md', 'recorder'])]),
   ]))
   // 知识升级在结构升级之外追加经验提炼指南与只读 Reflector。
   const knowledgeUpgrade = measure([...deep['Upgrade apply']!.inputs, 'references/experience-extraction.md', 'reflector'])
-  return { core: measure(['SKILL.md']), start: measure(start), required, deep, knowledgeUpgrade }
+  const experienceInit = measure([...deep.Init!.inputs, 'references/experience-extraction.md', 'reflector'])
+  return { core: measure(['SKILL.md']), start: measure(start), preflight, required, deep, knowledgeUpgrade, experienceInit }
 }

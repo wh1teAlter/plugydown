@@ -11,6 +11,7 @@ import { requireFormalReady } from './queries.js'
 import { fingerprintTree, readLockOwner } from './repository.js'
 import { projectPage, VIEW_VERSION } from './sections.js'
 import { compactJson, compareCodeUnits } from './stable-json.js'
+import { REPOSITORY_GUIDE, WRITING_SPEC, writingTemplate } from './templates.js'
 import { writingCandidatePath } from './transaction.js'
 
 // 仅限定启动期 Markdown 分析量，知识图加载仍受原仓库上限保护。
@@ -27,7 +28,7 @@ async function startup(root: string, graph: KnowledgeGraph): Promise<JsonObject>
   const partial = ids.length > domains.length || domains.some(doc => Buffer.byteLength(doc.description) > 1024)
   const items = domains.map(({ id, description }) => ({ kind: 'domain', id, description: Buffer.byteLength(description) > 1024 ? '' : description }))
   // 未证明入口完整前一律不提示升级。
-  const data: JsonObject = { items, partial, signal: 'unknown', recommendedSpec: 2 }
+  const data: JsonObject = { items, partial, signal: 'unknown', recommendedSpec: WRITING_SPEC }
   if (partial || domains.reduce((bytes, doc) => bytes + Buffer.byteLength(doc.rawBody), 0) > STARTUP_BYTES
     || (await readLockOwner(root)).state !== 'absent') {
     return data
@@ -42,9 +43,11 @@ async function startup(root: string, graph: KnowledgeGraph): Promise<JsonObject>
   try {
     for (const doc of domains) {
       const view = index.view(doc)
-      if (view.targets.has('ctx-repo-guide'))
+      // 无效的全仓指南不能成为宿主入口。
+      const findings = sectionFindings(doc, view)
+      if (view.targets.has(REPOSITORY_GUIDE) && !findings.some(item => item.anchor === REPOSITORY_GUIDE))
         guides.push(doc.id)
-      if (sectionFindings(doc, view).some(item => item.severity === 'error'))
+      if (findings.some(item => item.severity === 'error'))
         missing = true
     }
   }
@@ -61,15 +64,17 @@ async function startup(root: string, graph: KnowledgeGraph): Promise<JsonObject>
 }
 
 /**
- * 投影启动发现数据或对精确范围执行可分页结构检查。
+ * 返回单类模板、启动发现数据或精确范围的分页结构检查。
  * @param root - 业务仓库根目录。
  * @param request - 已校验的单次规范请求。
- * @returns 发现信号或范围摘要与当前页，均不代表语义批准。
+ * @returns 未填充的模板、发现信号或范围摘要与当前页，均不代表语义批准。
  * @throws 快照过期、锁不匹配、结构无效或游标无效时拒绝。
  * @remarks 启动和检查不修改仓库、确认或个人偏好。
  */
 export async function knowledgeInspect(root: string, request: RuntimeRequest): Promise<RuntimeResponse> {
   const input = request.input as KnowledgeInput
+  if (input.mode === 'template')
+    return runtimeResponse(request.capability, 'success', { data: writingTemplate(input.kind) })
   if (input.mode === 'startup') {
     const graph = await loadKnowledge(root, undefined, { sourcePolicy: 'formal-only' })
     requireFormalReady(graph)

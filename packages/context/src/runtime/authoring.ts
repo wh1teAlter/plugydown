@@ -1,13 +1,14 @@
 import type { ContextDocument } from './document.js'
 import type { KnowledgeGraph } from './graph.js'
 import type { Markdown, Section } from './markdown.js'
-import type { AuthoringPolicy, Diagnostic, Scope } from './protocol.js'
+import type { AuthoringPolicy, Diagnostic, Scope, TransactionCommand } from './protocol.js'
 import type { JsonObject } from './stable-json.js'
 import { selectDocumentIds } from './confirmation.js'
-import { assertInPlace } from './in-place.js'
+import { assertInPlace, preservesAddresses } from './in-place.js'
 import { MarkdownIndex } from './markdown.js'
 import { diagnostic, RuntimeFault, sha256 } from './protocol.js'
 import { compactJson, compareCodeUnits } from './stable-json.js'
+import { PLACEHOLDER_DESCRIPTION, PLACEHOLDER_TITLE, REPOSITORY_GUIDE, REQUIRED_SECTIONS } from './templates.js'
 
 /** 诊断中的目标摘要用于区分存量与新增问题，避免暴露外部链接。 */
 interface Finding extends JsonObject {
@@ -20,12 +21,28 @@ interface Finding extends JsonObject {
   startByte: number
   message: string
   targetKey: string
+  /** 能确定目标身份的任务入口错误，同时影响该目标的局部检查。 */
+  targetDocumentId?: string
 }
 
-/** 取唯一的二、三级显式标题，段落和歧义目标不能代替必需章节。 */
+/** 取唯一的二级显式标题，段落和歧义目标不能代替必需章节。 */
 function heading(view: Markdown, name: string): Section | undefined {
   const hit = view.targets.get(name)
-  return hit && hit !== 'block' && (hit.level === 2 || hit.level === 3) && hit.title ? hit : undefined
+  return hit && hit !== 'block' && hit.level === 2 && hit.title ? hit : undefined
+}
+
+/** 从有序正文偏移定位首个直属内容，避免逐条路由扫描全文。 */
+function hasAnswer(view: Markdown, section: Section): boolean {
+  let low = 0
+  let high = view.content.length
+  while (low < high) {
+    const mid = (low + high) >>> 1
+    if (view.content[mid]! < section.headingByte)
+      low = mid + 1
+    else
+      high = mid
+  }
+  return low < view.content.length && view.content[low]! < section.directEndByte
 }
 
 /** 诊断只返回仓库相对地址与稳定的修改提示。 */
@@ -43,7 +60,7 @@ function issue(doc: ContextDocument, code: string, message: string, anchor = '',
 }
 
 /**
- * 只检查影响检索的核心结构，不强制固定文档类型模板章节，也不读取业务源码。
+ * 校验类型模板、直属内容与公开锚点，不读取业务源码或推断语义。
  * @param doc - 当前快照文档。
  * @param view - 带正文偏移的 Markdown 派生视图。
  * @returns 检索结构缺口与可选范围建议，空列表只说明本篇通过结构检查。
@@ -53,10 +70,13 @@ function issue(doc: ContextDocument, code: string, message: string, anchor = '',
 export function sectionFindings(doc: ContextDocument, view: Markdown): Finding[] {
   // 单篇诊断，真实作用范围另外检查。
   const issues: Finding[] = []
+  if (doc.description === PLACEHOLDER_DESCRIPTION)
+    issues.push(issue(doc, 'DESCRIPTION_PLACEHOLDER', 'Replace the template description with a routing summary.'))
   const [first] = view.sections
-  if (!first?.title || first.level !== 1 || view.sections.some(s => s !== first && s.level === 1)
+  if (!first?.title || first.title === PLACEHOLDER_TITLE || /^(?:todo|tbd)$/i.test(first.title)
+    || first.level !== 1 || view.sections.some(s => s !== first && s.level === 1)
     || !view.content.some(offset => offset >= first.headingByte && offset < first.directEndByte)) {
-    issues.push(issue(doc, 'TITLE_INVALID', 'Provide one H1 followed by a short introduction.'))
+    issues.push(issue(doc, 'TITLE_INVALID', 'Replace the placeholder and provide one H1 followed by a short introduction.'))
   }
   // 任意显式锚点重名都会破坏稳定定位。
   const ambiguous = new Set<string>()
@@ -66,23 +86,29 @@ export function sectionFindings(doc: ContextDocument, view: Markdown): Finding[]
       issues.push(issue(doc, 'ANCHOR_AMBIGUOUS', 'Resolve duplicate anchor definitions.', name))
     }
   }
-  // 仅域任务路由与已声明的全仓入口为强制角色，其余类型章节作为写作建议。
-  const required: string[] = []
-  if (doc.kind === 'domain') {
-    required.push('ctx-tasks')
-    if (view.targets.has('ctx-repo-guide'))
-      required.push('ctx-repo-guide')
-  }
-  for (const anchor of required) {
+  // 必需角色不能共用标题或借子节内容充数。自定义标题、别名和额外业务章节不参与排序。
+  let previous = -1
+  for (const [anchor] of REQUIRED_SECTIONS[doc.kind]) {
     if (ambiguous.has(anchor))
       continue
     const section = heading(view, anchor)
     if (!section) {
-      issues.push(issue(doc, 'SECTION_MISSING', 'Attach this anchor to an H2 or H3.', anchor))
+      issues.push(issue(doc, 'SECTION_MISSING', 'Attach the required anchor to a distinct H2.', anchor))
+      continue
     }
-    else if (!view.content.some(offset => offset >= section.headingByte && offset < section.endByte)) {
-      issues.push(issue(doc, 'SECTION_EMPTY', 'Explain this section with verified content.', anchor, section.startByte))
-    }
+    if (section.startByte <= previous)
+      issues.push(issue(doc, 'SECTION_ORDER', 'Use distinct H2 sections in template order.', anchor, section.startByte))
+    previous = Math.max(previous, section.startByte)
+    if (!hasAnswer(view, section))
+      issues.push(issue(doc, 'SECTION_EMPTY', 'Add substantive content directly below this heading.', anchor, section.startByte))
+  }
+  // 全仓指南允许放在任意位置，但必须独占领域中的二级标题。
+  if (view.targets.has(REPOSITORY_GUIDE) && !ambiguous.has(REPOSITORY_GUIDE)) {
+    const guide = heading(view, REPOSITORY_GUIDE)
+    if (doc.kind !== 'domain' || !guide || REQUIRED_SECTIONS.domain.some(([name]) => view.targets.get(name) === guide))
+      issues.push(issue(doc, 'GUIDE_INVALID', 'Place the repository guide on its own Domain H2.', REPOSITORY_GUIDE))
+    else if (!hasAnswer(view, guide))
+      issues.push(issue(doc, 'SECTION_EMPTY', 'Explain the repository development rules.', REPOSITORY_GUIDE, guide.startByte))
   }
   if (doc.relations.requires.length > 4 || doc.codePaths.some(p => p.endsWith('/**')))
     issues.push(issue(doc, 'REVIEW_SCOPE', 'Review broad source coverage and strong prerequisites.'))
@@ -90,7 +116,7 @@ export function sectionFindings(doc: ContextDocument, view: Markdown): Finding[]
 }
 
 /** 逐个解析链接，不递归跟随文档或加载远端。 */
-async function inspectLinks(root: string, index: MarkdownIndex, doc: ContextDocument, view: Markdown, findings: Finding[]) {
+async function inspectLinks(root: string, graph: KnowledgeGraph, index: MarkdownIndex, doc: ContextDocument, view: Markdown, findings: Finding[]) {
   // 只有任务子树中的显式、唯一标题链接可以覆盖子文档。
   const tasks = doc.kind === 'domain' ? heading(view, 'ctx-tasks') : undefined
   // 标题链接最终命中的文档身份。
@@ -102,15 +128,29 @@ async function inspectLinks(root: string, index: MarkdownIndex, doc: ContextDocu
   for (const link of view.links) {
     const result = await index.resolve(root, doc.path, link)
     facts.push(result)
-    if (doc.kind === 'domain' && result.targetType === 'anchor' && typeof result.targetDocumentId === 'string')
-      linked.add(result.targetDocumentId)
     // 按子树字节范围限制任务路由，普通章节链接不替代入口。
     const inTasks = tasks && link.startByte >= tasks.startByte && link.startByte < tasks.endByte
+    if (!inTasks && doc.kind === 'domain' && result.targetType === 'anchor' && typeof result.targetDocumentId === 'string')
+      linked.add(result.targetDocumentId)
+    // 分开记录入口所在文档和实际受影响的子文档。
+    let failure: Finding | undefined
     if (result.kind === 'unresolved' || (inTasks && result.targetDocumentId && (result.targetType !== 'anchor' || (result.targetDocumentId === doc.id && result.targetSectionId === tasks?.sectionId)))) {
-      findings.push(issue(doc, 'ROUTE_UNRESOLVED', 'Fix the reference or link to a unique explicit answer heading.', inTasks ? 'ctx-tasks' : '', link.startByte, link.href))
+      failure = issue(doc, 'ROUTE_UNRESOLVED', 'Fix the reference or link to a unique explicit answer heading.', inTasks ? 'ctx-tasks' : '', link.startByte, link.href)
     }
     else if (inTasks && typeof result.targetDocumentId === 'string') {
-      reached.add(result.targetDocumentId)
+      // 路由即使命中真实锚点也可能只指向 TODO 或空标题。
+      const targetView = index.view(graph.documents.get(result.targetDocumentId)!)
+      // 使用已解码一次的片段，避免把标题推断当作显式地址。
+      const answer = targetView.targets.get(String(result.fragment))
+      if (answer && answer !== 'block' && answer.title && hasAnswer(targetView, answer))
+        reached.add(result.targetDocumentId)
+      else
+        failure = issue(doc, 'ROUTE_EMPTY', 'Route to a heading with a direct answer.', 'ctx-tasks', link.startByte, link.href)
+    }
+    if (failure) {
+      if (inTasks && typeof result.targetDocumentId === 'string' && graph.documents.get(result.targetDocumentId)?.domain === doc.id)
+        failure.targetDocumentId = result.targetDocumentId
+      findings.push(failure)
     }
   }
   return { reached, linked, fingerprint: sha256(compactJson(facts)) }
@@ -146,15 +186,17 @@ export async function inspectWriting(root: string, graph: KnowledgeGraph, ids: r
     const doc = graph.documents.get(id)!
     try {
       const view = index.view(doc)
-      if (doc.kind === 'domain' && heading(view, 'ctx-repo-guide'))
+      if (doc.kind === 'domain' && heading(view, REPOSITORY_GUIDE))
         guides.push(doc)
       const current = sectionFindings(doc, view)
-      const links = await inspectLinks(root, index, doc, view, current)
+      const links = await inspectLinks(root, graph, index, doc, view, current)
       if (doc.kind === 'domain')
         routes.set(id, links)
       evidence.push(links.fingerprint)
-      if (selected.has(id))
-        findings.push(...current)
+      for (const item of current) {
+        if (selected.has(id) || (item.targetDocumentId && selected.has(item.targetDocumentId)))
+          findings.push(item)
+      }
     }
     catch (error) {
       if (!(error instanceof RuntimeFault) || error.code !== 'MARKDOWN_PARSE_FAILED')
@@ -199,7 +241,7 @@ export async function inspectWriting(root: string, graph: KnowledgeGraph, ids: r
   findings.sort((a, b) => compareCodeUnits(a.documentId, b.documentId) || a.startByte - b.startByte || compareCodeUnits(a.code, b.code) || compareCodeUnits(a.anchor, b.anchor))
   const errors = findings.filter(row => row.severity === 'error')
   // 每篇最多计数一次，全局缺口单列。
-  const affected = new Set(errors.map(row => row.documentId))
+  const affected = new Set(errors.flatMap(row => row.targetDocumentId ? [row.documentId, row.targetDocumentId] : [row.documentId]))
   let conforming = 0
   let unchecked = 0
   for (const id of ids) {
@@ -223,7 +265,7 @@ export async function inspectWriting(root: string, graph: KnowledgeGraph, ids: r
     scopeStatus,
     repositoryStatus: repository ? scopeStatus : 'unchecked',
   }
-  return { summary, documents, findings, errors, linksFingerprint: sha256(compactJson(evidence)) }
+  return { summary, documents, findings, errors, index, linksFingerprint: sha256(compactJson(evidence)) }
 }
 
 /** 仅按稳定身份、角色和目标归并问题，不依赖行号。 */
@@ -238,11 +280,12 @@ function identity(issue: Finding): string {
  * @param candidate - 完整候选。
  * @param policy - 开始时冻结的写作规则，旧请求不启用。
  * @param scope - 冻结的选区。
+ * @param command - 区分普通更新与获准合并文档的 Prune。
  * @returns 需要交还编写者的阻断诊断，存量缺口由只读检查完整报告。
  * @throws 候选读取失败或范围不合法时停止校验。
  * @remarks 候选派生前、重读后与切换前均调用。
  */
-export async function authoringIssues(root: string, live: KnowledgeGraph, candidate: KnowledgeGraph, policy: AuthoringPolicy | undefined, scope: Scope): Promise<Diagnostic[]> {
+export async function authoringIssues(root: string, live: KnowledgeGraph, candidate: KnowledgeGraph, policy: AuthoringPolicy | undefined, scope: Scope, command: TransactionCommand): Promise<Diagnostic[]> {
   if (!policy)
     return []
   // 升级覆盖选区全部文档，维护只阻止新增缺口和已有知识退化。
@@ -268,12 +311,28 @@ export async function authoringIssues(root: string, live: KnowledgeGraph, candid
     const remaining = retained.get(key) ?? 0
     // 选中域入口也要处理其任务路由，域外既有问题不扩大授权。
     const route = item.code === 'AUTHORING_DOCUMENT_UNREACHABLE' || item.code === 'AUTHORING_ROUTE_OUTSIDE_TASKS'
-    const required = selected.has(item.documentId) || (route && selected.has(candidate.documents.get(item.documentId)?.domain ?? ''))
+    const required = selected.has(item.documentId)
+      || (item.targetDocumentId && selected.has(item.targetDocumentId))
+      || (route && selected.has(candidate.documents.get(item.documentId)?.domain ?? ''))
     if (remaining > 0 && !required) {
       retained.set(key, remaining - 1)
       continue
     }
     blockers.push(diagnostic(item.code, [item.anchor, item.message].filter(Boolean).join(' '), 'error', item.path))
+  }
+  // 普通更新保留无人引用的历史入口，显式合并与退役交给 Prune。
+  if (policy.policy === 'maintain' && command === 'update') {
+    // 只解析正文或路径发生变化的旧文档。
+    const prior = new MarkdownIndex(live)
+    for (const doc of live.documents.values()) {
+      const next = candidate.documents.get(doc.id)
+      if (next?.path === doc.path && next.rawBody === doc.rawBody)
+        continue
+      // 改名或删除会让原文件上的全部旧地址失效。
+      const updated = next?.path === doc.path ? after.index.view(next) : undefined
+      if (!preservesAddresses(prior.view(doc), updated, false))
+        blockers.push(diagnostic('PUBLIC_ADDRESS_CHANGED', 'Preserve published anchors or review their retirement through Prune.', 'error', doc.path))
+    }
   }
   return blockers
 }

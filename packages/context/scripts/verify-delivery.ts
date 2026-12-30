@@ -278,16 +278,21 @@ export async function verifyDelivery(packageRoot: string, platform: keyof typeof
     data: { context: { state: 'absent', sourceState: 'unchecked' }, meta: { state: 'absent', layout: 'absent' } },
   })
   // 全部交付单元均实际执行统一能力协商和只读结构检查。
-  assert.deepEqual(await request(main, businessRoot, 'repository.inspect', { capabilities: true }), {
+  assert.deepEqual(await request(main, businessRoot, 'repository.inspect', { capabilityVersion: 2 }), {
     protocol,
     format: 1,
     capability: 'repository.inspect',
     status: 'success',
     data: {
-      capabilities: { sections: 1, upgradePreview: 1, knowledgeInspect: 1, recommendedSpec: 2, authoring: [2], pluginVersion: pkg.version },
+      capabilities: { sections: 1, upgradePreview: 1, knowledgeInspect: 1, templates: 1, recommendedSpec: 2, authoring: [2], pluginVersion: pkg.version },
       context: { state: 'absent', sourceState: 'unchecked' },
       meta: { state: 'absent', layout: 'absent' },
     },
+  })
+  // 空仓库也必须能在 Init 前按类型读取模板。
+  assert.partialDeepStrictEqual(await request(main, businessRoot, 'knowledge.inspect', { mode: 'template', kind: 'guide' }), {
+    status: 'success',
+    data: { kind: 'guide', spec: 2, pathPattern: 'context/<domain>/manual/<name>.md' },
   })
   // 独享子目录，不能改动宿主验收正在使用的根。
   const sample = await fs.mkdtemp(path.join(businessRoot, 'check-'))
@@ -306,13 +311,20 @@ export async function verifyDelivery(packageRoot: string, platform: keyof typeof
       '# Development',
       'Check library changes here.',
       '',
+      '<a id="ctx-scope"></a>',
+      '## Scope',
+      'Library checks only.',
+      '',
       '<a id="ctx-tasks"></a>',
+      '## Tasks',
+      '[Check](#ctx-repo-guide)',
+      '',
       '<a id="ctx-repo-guide"></a>',
       '## Check',
       'Verify invalid inputs are rejected.',
       '',
     ].join('\n'))
-    const result = await request(main, sample, 'knowledge.inspect', { mode: 'check', spec: 2, scope: { kind: 'repository' } })
+    const result = await request(main, sample, 'knowledge.inspect', { mode: 'check', scope: { kind: 'repository' } })
     assert.partialDeepStrictEqual(result, { status: 'success', data: { summary: { repositoryStatus: 'current', documents: 1 } } })
   }
   finally {

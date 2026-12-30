@@ -3,6 +3,7 @@ import type { JsonObject, JsonValue } from './stable-json.js'
 import { Buffer } from 'node:buffer'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { compactJson, compareCodeUnits, stableJson } from './stable-json.js'
+import { DOCUMENT_KINDS, WRITING_SPEC } from './templates.js'
 
 // 单次 Runtime 请求与响应使用的固定协议标识。
 export const PROTOCOL = 'plugydown.context.runtime'
@@ -103,6 +104,8 @@ export interface RepositoryInspectInput {
   readonly migration?: true
   /** 只有主动协商才扩展默认响应。 */
   readonly capabilities?: true
+  /** 显式使用新版探测，旧探测的封闭响应保持原样。 */
+  readonly capabilityVersion?: 2
 }
 
 /** 渐进读取选择器，用稳定身份、路径或关系缩小候选范围。 */
@@ -170,9 +173,10 @@ export type TransactionMode = 'light' | 'deep'
 /** 轻量启动发现不接收范围，完整检查只使用显式仓库、领域或文档范围。 */
 export type KnowledgeInput
   = | { readonly mode: 'startup' }
+    | { readonly mode: 'template', readonly spec: typeof WRITING_SPEC, readonly kind: typeof DOCUMENT_KINDS[number] }
     | {
       readonly mode: 'check'
-      readonly spec: 2
+      readonly spec: typeof WRITING_SPEC
       readonly scope: Exclude<Scope, { kind: 'paths' }>
       /** 仅当前锁持有者的候选可以读取。 */
       readonly runId?: string
@@ -180,7 +184,7 @@ export type KnowledgeInput
 
 /** 仅在新客户端明确选择时冻结于临时运行清单。 */
 export interface AuthoringPolicy {
-  readonly spec: 2
+  readonly spec: typeof WRITING_SPEC
   readonly policy: 'init' | 'upgrade' | 'maintain'
 }
 
@@ -714,7 +718,12 @@ function emptyInput(value: unknown, capability: string): Record<string, never> {
 function parseInspectInput(value: unknown): RepositoryInspectInput {
   if (!isRecord(value))
     throw new RuntimeFault('REQUEST_INPUT_INVALID', 'repository.inspect input must be an object.')
-  assertExactKeys(value, ['selectedDocumentIds', 'migration', 'capabilities'], [], 'repository.inspect input')
+  assertExactKeys(value, ['selectedDocumentIds', 'migration', 'capabilities', 'capabilityVersion'], [], 'repository.inspect input')
+  if (value.capabilityVersion !== undefined) {
+    if (value.capabilityVersion !== 2 || Object.keys(value).length !== 1)
+      throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use capabilityVersion: 2 alone for extended negotiation.')
+    return { capabilityVersion: 2 }
+  }
   if (value.capabilities !== undefined) {
     if (value.capabilities !== true || Object.keys(value).length !== 1)
       throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use capabilities: true alone for negotiation.')
@@ -729,9 +738,6 @@ function parseInspectInput(value: unknown): RepositoryInspectInput {
     ...(value.migration === true ? { migration: true } : {}),
   }
 }
-
-// 文档种类白名单，决定路由与物理存放位置。
-const DOCUMENT_KINDS = ['domain', 'architecture', 'decision', 'guide', 'reference', 'reflection'] as const
 
 /** 解析渐进读取选择器并验证关系和身份约束。 */
 function parseSelectors(value: unknown): FrontierSelectors | undefined {
@@ -977,39 +983,48 @@ function parseKnowledge(raw: Record<string, unknown>): KnowledgeInput {
   const value = raw.input
   if (!isRecord(value))
     throw new RuntimeFault('REQUEST_INPUT_INVALID', 'Expected knowledge inspection parameters.')
+  if (value.mode === 'template') {
+    assertExactKeys(value, ['mode', 'spec', 'kind'], ['mode', 'kind'], 'knowledge.inspect')
+    // 模板完全由已交付的规则表确定，不接受路径、候选或分页参数。
+    const kind = DOCUMENT_KINDS.find(item => item === value.kind)
+    if ((value.spec !== undefined && value.spec !== WRITING_SPEC) || !kind || raw.budget !== undefined || raw.cursor !== undefined)
+      throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use the supported template version and a known kind, without pagination.')
+    return { mode: 'template', spec: WRITING_SPEC, kind }
+  }
   if (value.mode === 'startup') {
     assertExactKeys(value, ['mode'], ['mode'], 'knowledge.inspect')
     if (raw.cursor !== undefined || raw.budget !== undefined)
       throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Only check accepts a budget or cursor.')
     return { mode: 'startup' }
   }
-  assertExactKeys(value, ['mode', 'scope', 'spec', 'runId'], ['mode', 'scope', 'spec'], 'knowledge.inspect')
+  assertExactKeys(value, ['mode', 'scope', 'spec', 'runId'], ['mode', 'scope'], 'knowledge.inspect')
   // 与历史预览一致，路径授权不能代替文档选区。
   const scope = parseScope(value.scope)
-  if (value.mode !== 'check' || value.spec !== 2 || scope.kind === 'paths')
-    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use check with spec 2 and a repository, domains or documents scope.')
-  return { mode: 'check', spec: 2, scope, ...(value.runId === undefined ? {} : { runId: parseRunId(value.runId) }) }
+  if (value.mode !== 'check' || (value.spec !== undefined && value.spec !== WRITING_SPEC) || scope.kind === 'paths')
+    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use the supported check version and a repository, domains or documents scope.')
+  return { mode: 'check', spec: WRITING_SPEC, scope, ...(value.runId === undefined ? {} : { runId: parseRunId(value.runId) }) }
 }
 
 /**
  * 解析可选写作策略，禁止跨工作流复用。
  * @param input - 开始请求或已验证基础字段的临时清单。
- * @returns 仅包含显式声明的规范与策略，旧请求返回空对象。
+ * @param frozen - 读取事务清单时必须存在保存的规范版本，禁止补默认值。
+ * @returns 解析后绑定当前规则的策略，旧请求返回空对象。
  * @throws 非法字段、版本和模式组合在创建写锁或恢复前拒绝。
  * @remarks 开始与恢复使用同一组规则。
  */
-export function authoringFields(input: Record<string, unknown>): Pick<TransactionBeginInput, 'authoring'> {
+export function authoringFields(input: Record<string, unknown>, frozen = false): Pick<TransactionBeginInput, 'authoring'> {
   const { authoring, command, scope, mode } = input
   if (authoring === undefined)
     return {}
-  if (!isRecord(authoring) || !isRecord(scope) || authoring.spec !== 2)
-    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Expected authoring spec 2.')
-  assertExactKeys(authoring, ['spec', 'policy'], ['spec', 'policy'], 'authoring')
+  if (!isRecord(authoring) || !isRecord(scope) || ((frozen || authoring.spec !== undefined) && authoring.spec !== WRITING_SPEC))
+    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Expected a supported authoring version.')
+  assertExactKeys(authoring, ['spec', 'policy'], ['policy'], 'authoring')
   const { policy } = authoring
   if ((policy === 'init' && command === 'init' && mode === 'deep' && scope.kind === 'repository' && input.confirmedDocumentIds === undefined)
     || (policy === 'maintain' && (command === 'update' || (command === 'prune' && mode === 'deep' && input.confirmedDocumentIds === undefined)))
     || (policy === 'upgrade' && command === 'update' && mode === 'deep' && scope.kind !== 'paths' && input.confirmedDocumentIds === undefined)) {
-    return { authoring: { spec: 2, policy } }
+    return { authoring: { spec: WRITING_SPEC, policy } }
   }
   throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Incompatible authoring policy, command, scope or review mode.')
 }

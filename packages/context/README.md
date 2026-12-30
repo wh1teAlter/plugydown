@@ -60,10 +60,26 @@ Recorder 是 transaction candidate 的唯一语义作者；Main Assistant 负责
 
 ### 新项目的写作规范
 
-先按开发任务、所有权、证据与风险规划，选择一个全仓开发入口 `ctx-repo-guide`。每个域用
-`ctx-tasks` 直达子文档的显式标题。Runtime 仅硬校验单一 H1+导语、全仓唯一 `ctx-repo-guide`、
-`ctx-tasks` 直链覆盖与无断链/无歧义锚点；各类文档正文章节按 `writing.md` 软建议组织，只记录
-读代码推不出来的边界与反例，不为凑模板写空话。使用 `knowledge-quality.md` 核对协议与批准边界。
+正式文档沿用 Markdown、YAML 和 `document/v1`。在业务仓库先执行普通 `repository.inspect`，
+再单独发送 `{"capabilityVersion":2}` 作为 input。确认支持 `templates: 1` 后，按所需类型取一次模板。
+
+```json
+{"protocol":"plugydown.context.runtime","format":1,"capability":"knowledge.inspect","input":{"mode":"template","kind":"guide"}}
+```
+
+`kind` 可选 domain、architecture、decision、guide、reference 或 reflection。
+新建文档时按 `pathPattern` 和 `frontMatter` 填入路径、身份和说明，按需声明来源与关系。
+把 `body` 接在头部之后，替换默认标题和全部 TODO，依据 `questions` 按锚点填写答案。
+原位升级保留原始路径和头部字节。必填 H2 以独立锚点识别，顺序固定，
+标题可翻译。每节在子标题之前要有实质正文，可追加业务章节和旧地址别名。全仓仅一个领域
+附加 `repositoryGuide`。每个域的 `ctx-tasks` 直达每篇子文档中有答案的显式标题。
+
+模板与检查共用 `src/runtime/templates.ts`。协商成功后可省略 `spec`，显式指定时必须匹配。
+事务在开始时冻结写作规范。Init 严格检查全仓，Update 与 Prune 拒绝新增问题。
+普通 Update 还保护没有已知调用方的公开锚点。需要退役时通过单独授权的 Prune 审查去向。
+全仓预览会报告点名的外部 Markdown 指向已删除 Context 文件的链接，`supersedes` 不会重定向旧地址。
+Upgrade 对已授权选区从严。旧客户端未声明写作策略的请求沿用旧行为。需要跨客户端强制时，
+在业务 CI 另行检查全仓 `knowledge.inspect` 的全部页与错误数。结构合规不代表内容正确。
 
 ## 章节与原位升级
 
@@ -74,7 +90,7 @@ Recorder 是 transaction candidate 的唯一语义作者；Main Assistant 负责
 > 按刚才的计划升级我选定的域。保留原有文档身份、链接、决定和例外。完成校验并报告实际改动与剩余问题。
 
 保留 format 1 和旧确认。域入口按问题路由，文档持有正文、证据和关系，章节按需派生。
-短文可继续使用普通标题。原位重组复用 Update 的候选、复核、审批和恢复，安装不改变知识树。
+既有短文可继续读取。原位重组复用 Update 的候选、复核、审批和恢复，安装不改变知识树。
 旧格式请先单独授权 Migrate。首次 Init 与日常 Update 使用同一写法。
 
 - 从 `src/skills/context/references/runtime.md` 定位调用入口和能力协商。章节坐标见同目录 `reading.md`。
@@ -337,8 +353,8 @@ context/
 
 私有 Runtime 通过同一入口提供以下能力。
 
-- `repository.inspect`（含统一 `capabilities: true` 扩展协商）
-- `knowledge.inspect`（轻量 `startup` 与可分页 `check`）
+- `repository.inspect`（旧版 `capabilities: true` 与独立新版 `capabilityVersion: 2` 探测）
+- `knowledge.inspect`（启动 `startup`、按类型读取 `template` 和可分页 `check`）
 - `frontier.query`
 - `document.outline`、`section.read`、`section.references`
 - `upgrade.preview`

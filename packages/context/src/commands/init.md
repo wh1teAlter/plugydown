@@ -20,17 +20,17 @@ absent Context and Deep review. Treat user-selected Markdown as input and preser
 
 | Finding | Action |
 |---|---|
-| Request for a proposal or limited inventory only | Give a read-only design and gaps. Stop before staging |
+| Request for a proposal or limited inventory only | Give a read-only design and gaps. Stop before staging or Git evidence collection |
 | Ready, legacy, invalid or active run | Follow the Skill's state rules. Never overwrite an existing tree |
 | Incomplete evidence or conflicting ownership | Identify the missing facts and stop. Do not publish a partial Init |
 | Adequate repository coverage | Apply the Writing guide and shared Transaction procedure |
 
 ## Procedure
 
-1. Negotiate capabilities via `repository.inspect` (`capabilities: true`) even on absent Context. Have Investigator survey all nine Planning questions.
+1. Negotiate via Runtime even on absent Context. Have Investigator cover the nine Planning questions, grouping related answers.
 2. Main builds the inline plan before staging. Name the single repository guide, owners and actual acceptance tasks.
-3. Ask Reflector for read-only case analysis under Extraction. Amend the plan. Stop on critical unknowns.
-4. Freeze the resolved evidence. Begin repository Deep Init with `authoring: {spec: 2, policy: init}`. Assign
+3. Only for evidenced incidents or reusable successful patterns, ask Reflector for read-only analysis under Extraction and amend the plan. Stop on critical unknowns.
+4. Freeze the resolved evidence. Begin repository Deep Init with `authoring: {policy: init}`. Assign
    one bootstrap Recorder the Writing guide. Write only approved Markdown inside the returned candidate.
 5. Run the candidate check and validate using Quality and Transaction. Return structural blockers to Recorder.
 6. Have Investigator independently review complete inputs and candidate. Require truthful scope and exceptions.

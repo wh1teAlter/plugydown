@@ -46,6 +46,7 @@ import {
 import { planRetention } from './retention.js'
 import { VIEW_VERSION } from './sections.js'
 import { compactJson, compareCodeUnits } from './stable-json.js'
+import { WRITING_SPEC } from './templates.js'
 
 // 检查活动事务时认可的工作流命令集合。
 const TRANSACTION_COMMANDS = new Set(['init', 'update', 'prune', 'migrate', 'compact'])
@@ -183,7 +184,8 @@ export async function repositoryInspect(root: string, request: RuntimeRequest): 
   // 构造同一合同的完整响应，亦供分页预算计算。
   const response = (items: readonly JsonObject[], cursor?: string): RuntimeResponse => runtimeResponse('repository.inspect', cursor === undefined ? 'success' : 'incomplete', {
     data: {
-      ...(input.capabilities ? { capabilities: { sections: 1, upgradePreview: 1, knowledgeInspect: 1, recommendedSpec: 2, authoring: [2], pluginVersion: VIEW_VERSION } } : {}),
+      ...(input.capabilities ? { capabilities: { sections: 1, upgradePreview: 1 } } : {}),
+      ...(input.capabilityVersion === 2 ? { capabilities: { sections: 1, upgradePreview: 1, knowledgeInspect: 1, templates: 1, recommendedSpec: WRITING_SPEC, authoring: [WRITING_SPEC], pluginVersion: VIEW_VERSION } } : {}),
       context: { state: layout === 'legacy' ? 'legacy' : graph.formalState, sourceState: checked?.graph.sourceState ?? graph.sourceState, ...(graph.contextFingerprint === undefined ? {} : { fingerprint: graph.contextFingerprint }) },
       meta: { state: graph.metaState, layout },
       ...(graph.formalState === 'absent' ? {} : { counts: { ...graph.counts } }),

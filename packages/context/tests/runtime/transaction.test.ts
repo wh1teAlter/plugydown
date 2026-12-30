@@ -509,7 +509,7 @@ describe('transaction validation and concurrency', () => {
     expect(await exists(root, run.gitEvidencePath)).toBe(false)
   })
 
-  it.each(['add', 'delete', 'move', 'content'] as const)('rejects an out-of-scope %s mutation and preserves the editable candidate', async (mutation) => {
+  it.each(['add', 'delete', 'move', 'content', 'comment', 'crlf', 'mode'] as const)('rejects an out-of-scope %s mutation and preserves the editable candidate', async (mutation) => {
     // 当前测试拥有的隔离仓库根目录，由测试清理钩子回收。
     const root = await readyRoot()
     const gitEvidencePath = await writeGitEvidence(root, { id: `scope-${mutation}` })
@@ -548,7 +548,16 @@ describe('transaction validation and concurrency', () => {
       )
     }
     else {
-      await fs.writeFile(path.join(root, candidate, SERVICE_DOMAIN.relativePath), documentSource(changedService))
+      // 即使规范化后的内容相同，未授权文件的字节和权限也必须保留。
+      const file = path.join(root, candidate, SERVICE_DOMAIN.relativePath)
+      if (mutation === 'mode')
+        await fs.chmod(file, ((await fs.stat(file)).mode & 0o777) ^ 0o100)
+      else if (mutation === 'comment')
+        await fs.writeFile(file, documentSource(SERVICE_DOMAIN).replace('schema:', '# comment\nschema:'))
+      else if (mutation === 'crlf')
+        await fs.writeFile(file, documentSource(SERVICE_DOMAIN, '\r\n'))
+      else
+        await fs.writeFile(file, documentSource(changedService))
     }
 
     const result = await transactionCall(root, 'validate', { runId })

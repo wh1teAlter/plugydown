@@ -24,6 +24,8 @@ export interface Section {
   startByte: number
   /** 标题所在行的起始字节。 */
   headingByte: number
+  /** AST 标题结束位置，保留其后的原始换行参与比对。 */
+  headingEndByte: number
   /** 直属内容右端点，不含子节。 */
   directEndByte: number
   /** 子树右端点。 */
@@ -62,6 +64,26 @@ function* walk(node: Nodes): Generator<Nodes> {
 /** 记录唯一地址，重复时保留歧义事实。 */
 function register<T>(map: Map<string, T | null>, key: string, target: T): void {
   map.set(key, map.has(key) ? null : target)
+}
+
+/** 逐段判断说明文字，列表、引用和表格的占位内容不得拼成有效答案。 */
+function hasProse(node: Nodes): boolean {
+  if (node.type === 'list' || node.type === 'listItem' || node.type === 'blockquote')
+    return node.children.some(hasProse)
+  if (node.type !== 'paragraph')
+    return false
+  // CommonMark 将整张表解析为段落，单独跳过表头及分隔行。
+  const lines = headingText(node, { includeHtml: false }).trim().split(/\r\n?|\n/)
+  const divider = lines[1] ?? ''
+  const table = lines[0]?.includes('|') && divider.includes('---') && /^[ \t|:-]+$/.test(divider)
+  for (const line of table ? lines.slice(2) : lines) {
+    for (const cell of line.split('|')) {
+      const value = cell.trim()
+      if (/[\p{L}\p{N}]/u.test(value) && !/^(?:todo|tbd|待补充|暂无)[.。…]*$/i.test(value))
+        return true
+    }
+  }
+  return false
 }
 
 /**
@@ -177,6 +199,7 @@ export function parseMarkdown(raw: string, inspectContent = false): Markdown {
       anchors: names,
       startByte,
       headingByte: offsets[lines[firstTitle]!]!,
+      headingEndByte: offsets[node.position!.end.offset!]!,
       endByte: size,
       directEndByte: size,
       children: [],
@@ -196,7 +219,7 @@ export function parseMarkdown(raw: string, inspectContent = false): Markdown {
   // 首个标题前的实质内容独立形成前言。
   const first = sections[0]?.startByte ?? size
   if (!sections.length || bytes.subarray(0, first).toString().trim()) {
-    sections.unshift({ sectionId: 'preamble', title: '', level: 0, anchors: [], blocks: [], children: [], startByte: 0, headingByte: 0, directEndByte: first, endByte: first })
+    sections.unshift({ sectionId: 'preamble', title: '', level: 0, anchors: [], blocks: [], children: [], startByte: 0, headingByte: 0, headingEndByte: 0, directEndByte: first, endByte: first })
   }
   else {
     sections[0]!.startByte = 0
@@ -220,15 +243,7 @@ export function parseMarkdown(raw: string, inspectContent = false): Markdown {
   const content: number[] = []
   if (inspectContent) {
     for (const node of tree.children) {
-      if (node.type !== 'paragraph' && node.type !== 'list' && node.type !== 'blockquote')
-        continue
-      // CommonMark 中表格是一段文本，去掉无数据的表头及分隔行。
-      const lines = headingText(node, { includeHtml: false }).trim().split('\n')
-      // 单独检查分隔行，避免超长表格行触发正则回溯。
-      const divider = lines[1] ?? ''
-      const header = lines[0]?.includes('|') && divider.includes('---') && /^[ \t|:-]+$/.test(divider)
-      const value = lines.slice(header ? 2 : 0).join('\n').trim()
-      if (/[\p{L}\p{N}]/u.test(value) && !/^(?:todo|tbd|待补充|暂无)[.。]?$/i.test(value))
+      if (hasProse(node))
         content.push(offsets[node.position!.start.offset!]!)
     }
   }
@@ -307,7 +322,7 @@ export class MarkdownIndex {
       if (!doc) {
         if (!target.startsWith('context/') && (await lstatRepositoryPath(root, target))?.isFile())
           return { ...base, kind: 'file', path: target, ...(fragment ? { fragment } : {}) }
-        return { ...base, kind: 'unresolved', reason: 'TARGET_MISSING' }
+        return { ...base, kind: 'unresolved', reason: 'TARGET_MISSING', ...(target.startsWith('context/') && { path: target }) }
       }
       // 跨篇定位只携带身份，不拉取目标正文。
       const identity = { ...base, targetDocumentId: doc.id }

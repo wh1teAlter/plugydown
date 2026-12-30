@@ -1,13 +1,16 @@
 import type { SourceFile } from './repository.js'
 import type { JsonObject, JsonValue } from './stable-json.js'
+import type { DocumentKind } from './templates.js'
 import { Buffer } from 'node:buffer'
 import { parse as parseYaml } from 'yaml'
 import { FORMAT, isRecord, RuntimeFault, sha256 } from './protocol.js'
 import { aggregateSourceFingerprint, assertSourcePattern, MAX_FRONT_MATTER_BYTES, MAX_JSON_TEXT_BYTES, MAX_MARKDOWN_BYTES } from './repository.js'
 import { compactJson, compareCodeUnits, stableJson } from './stable-json.js'
+import { DOCUMENT_CATEGORIES, DOCUMENT_KINDS, DOCUMENT_SCHEMA } from './templates.js'
 
-// 正式 Markdown 文档当前使用的格式版本。
-export const DOCUMENT_SCHEMA = 'plugydown.context.document/v1'
+export type { DocumentKind } from './templates.js'
+export { DOCUMENT_KINDS, DOCUMENT_SCHEMA } from './templates.js'
+
 // 旧账本里的固定协议标签，仅用于迁移验证。
 const LEGACY_RUNTIME_PROTOCOL = 'plugydown.context.runtime/v1'
 // 历史账本的字段规则只用于显式迁移。
@@ -16,11 +19,6 @@ export const LEGACY_META_SCHEMA = 'plugydown.context.meta/v1'
 export const META_SCHEMA = 'plugydown.context.meta/v2'
 // 旧账本的固定算法标签，不是新格式的独立版本序列。
 export const LEGACY_FINGERPRINT_VERSION = '1'
-
-// 文档种类白名单，决定路由与物理存放位置。
-export const DOCUMENT_KINDS = ['domain', 'architecture', 'decision', 'guide', 'reference', 'reflection'] as const
-/** 正式文档允许使用的种类，决定其合法物理目录。 */
-export type DocumentKind = typeof DOCUMENT_KINDS[number]
 
 // 领域 ID 的小写 kebab-case 校验规则。
 const DOMAIN_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -293,15 +291,7 @@ export function placementIssues(document: ContextDocument): readonly KnowledgeIs
   else if (parts.length === 4) {
     // 当前文档所在的 design/manual/reflections 分类。
     const category = parts[2]
-    // 当前物理分类允许承载的文档种类。
-    const allowed = category === 'design'
-      ? ['architecture', 'decision']
-      : category === 'manual'
-        ? ['guide', 'reference']
-        : category === 'reflections'
-          ? ['reflection']
-          : []
-    if (!allowed.includes(document.kind) || document.kind === 'domain')
+    if (document.kind === 'domain' || DOCUMENT_CATEGORIES[document.kind] !== category)
       issues.push({ code: 'DOCUMENT_PLACEMENT_INVALID', message: 'Document kind does not match its category.', path: document.path })
     if (!document.id.startsWith(`${domain}.`))
       issues.push({ code: 'DOCUMENT_ID_DOMAIN_MISMATCH', message: 'A non-Domain Document id must begin with its Domain id.', path: document.path })

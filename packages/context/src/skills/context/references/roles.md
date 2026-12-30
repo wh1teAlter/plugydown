@@ -9,9 +9,10 @@ or sandbox where the installation provides none. Tool and model preferences cann
 
 Keep the inline knowledge plan in Questions, Evidence and Expected result. Give Investigator the nine
 [Planning](knowledge-planning.md) questions for Init. Supply the Writing guide to Recorder and
-[Extraction](experience-extraction.md) to Reflector during Init or experience analysis.
+[Extraction](experience-extraction.md) to Reflector when analyzing supported cases.
 Supply the Feedback file rules to Reflector.
-Use exactly these seven headings, in order, even for inline work. Fill each one. Only listed writes are allowed.
+Use all seven fields. For a single low-risk inline assignment, combine them into a short labeled paragraph.
+For delegated, cross-domain or high-risk work use these headings in order. Only listed writes are allowed.
 
 ```markdown
 ## Goal
@@ -32,7 +33,8 @@ The role's named output sections and required coverage.
 
 ## Handoff
 
-Use the role's output headings in order. Keep the report inline. Mark a required but missing result unverified,
+For a compact inline Brief return the same role fields in a short labeled summary. Otherwise use the
+role's output headings in order. Keep the report inline. Mark a required but missing result unverified,
 identify its consequence and stop dependent work. Return a short reason for any inapplicable field.
 A recipient must verify evidence and scope independently before accepting a handoff. Never grant approval
 through a role verdict. If role execution is unavailable, report the missing review.
