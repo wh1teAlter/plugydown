@@ -24,7 +24,8 @@ A scope selects evidence. It never proves that every selected Document was revie
 | Which inputs changed? | `confirmation.check` with scope and explain=true | Inspect every required page on one snapshot |
 | Which domains or sources are affected? | `delta.compute` with scope and an existing gitEvidencePath | Separate confirmationMismatches, changedPaths, sourceAffected and outOfScopeAffected. requiredContext is reading context only |
 | Is content duplicated, fragmented, concentrated or orphaned? | `growth.measure` with empty input | Treat results as leads. Trace unique decisions and counterexamples before recommending Prune |
-| Are public addresses safe? | Use [Upgrade](upgrade.md) for a requested link or structural audit | Check every relevant page and the actual meaning of each destination |
+| How far has this repository adopted the writing specification? | Follow [Quality](knowledge-quality.md) under Status | Report structural gaps separately from source confirmations |
+| Are public addresses safe? | Use the Upgrade preview route and [Upgrade](upgrade.md) for a requested link or structural audit | Check every relevant page and the actual meaning of each destination |
 
 With no Git comparison, historyCoverage=not_provided. Report the limits of the supplied evidence.
 For Prune preview, show each suspected overlap, unique facts, proposed surviving destination, source coverage

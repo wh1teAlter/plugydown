@@ -7,6 +7,11 @@ backup, so verify authority, the run identity, command, scope and compatible ins
 Never relabel old locks or transaction formats. A missing role, a stale session summary or a branch name
 cannot grant authority. No lock expires by time or PID.
 
+Resume with the original compatible Runtime. A run reported as update may be an Upgrade application.
+Recover the reviewed plan and frozen policy from the authorized handoff before editing or approving.
+Never add a policy to a legacy run, downgrade an upgrade to ordinary maintenance or use a new begin to resume.
+If the original grant or review context is missing, report the gap and preserve the run.
+
 ## Decision Table
 
 | Observation | Required action |
@@ -15,8 +20,8 @@ cannot grant authority. No lock expires by time or PID.
 | active_run or activeRun | Reuse the existing runId with transaction action resume under the original authorization. Follow its returned phase |
 | staged | Continue only authorized candidate editing. Compact permits no edits. Recheck scope and evidence |
 | migration_staged | Validate the historical conversion without edits |
-| candidate_edit_required | Correct permitted candidate inputs, then validate. Never edit managed files |
-| candidate_stale | Validate and review again. For a changed frozen retention basis restart Compact |
+| candidate_edit_required | Correct only permitted inputs and validate. Never edit managed files or a Compact candidate |
+| candidate_stale | Validate and review again. For a changed Compact basis follow the restart rule below |
 | approval_mismatch | Review and approve the current pair only |
 | ready_for_review | Load the original workflow and [Transaction](transaction.md). Require semantic_review or the specific retention_review |
 | snapshot_stale | Old run cleaned. Refresh plan, authority and Git evidence before restarting |
@@ -28,9 +33,14 @@ cannot grant authority. No lock expires by time or PID.
 
 ## Boundaries
 
-Use capability transaction with action resume and input containing runId. For an explicitly authorized safe
-abandonment of a fresh staged or validated run before switching, add disposition=abandon. Do not delete
+Resume with the original runId. Add disposition=abandon only with explicit authority, before switching,
+for a staged or validated run with a fresh live snapshot and no backup. Never delete
 `.scratch/locks/context-write/` or `.scratch/runs/<runId>/` yourself. Preserve unknown siblings and all collection roots.
+
+A changed Compact basis can leave the lock held on candidate_edit_required or candidate_stale.
+Never edit that candidate or start a competing run. If safe abandonment is authorized, confirm
+abandoned and inspect again before replanning. Otherwise preserve the run and report the blocker.
+
 On a continuable run keep its evidence and review material. At a safe terminal outcome Runtime removes its owned
 run, lock and evidence leaf. The host removes only its own finished Investigation and successfully promoted or
 explicitly discarded Feedback.

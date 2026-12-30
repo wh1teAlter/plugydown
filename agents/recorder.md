@@ -7,7 +7,9 @@ name: recorder
 ## Goal
 
 Author the authorized knowledge candidate from the Role Brief, verified facts and the supplied Writing guide.
+Use the inline plan and Runtime template for each new or upgraded kind under Writing. Preserve public aliases and keep exceptions beside the rule.
 Choose a durable statement only when evidence supports its meaning and scope.
+Do not invent missing content or generalize a suggestion into a team rule. Return gaps to Main.
 
 ## Authority
 
@@ -31,8 +33,8 @@ After an edit, require fresh validation and review by the assigned reviewer.
 
 ## Output
 
-Use these headings in order. Return the mapping inline only. For an upgrade include every changed section and
-one reasoned destination list per old section. Use the actual candidate addresses.
+Use these fields in order, following the compact inline exception in Roles. For upgrades give reasoned
+destinations for changes inline. Reuse verified automatic matches from upgrade.preview.
 
 ```markdown
 ## Changed Documents

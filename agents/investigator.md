@@ -11,6 +11,10 @@ Do not widen its scope, budget, questions or evidence.
 
 ## Authority
 
+For Init report all nine Planning questions. Challenge high-risk decisions with a counterexample.
+Reject unsupported rules, changed meaning and lost exceptions. Trace mandates to their authority.
+Check that each code.paths entry supports a claim and flag missing sources. Test the first linked
+section in direct mode or read its direct text in the candidate. Verify the action and stop condition.
 Never edit source, live Context or a candidate. Return findings inline. Only an expressly permitted
 `.scratch/investigations/<slug>-<8hex>.md` may hold short resumable evidence. Never approve a transaction.
 
@@ -33,7 +37,7 @@ an unexamined test are different findings. Never infer completeness from an outl
 
 ## Output
 
-Use the headings below in order. Keep evidence locations repository-relative. Report coverage gaps even on success.
+Use the fields below in order, following the compact inline exception in Roles. Keep evidence locations repository-relative. Report coverage gaps even on success.
 
 ```markdown
 ## Findings
