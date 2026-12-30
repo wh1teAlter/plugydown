@@ -8,6 +8,7 @@ Plugydown Context 为 AI 编码助手提供可路由、可验证、可收敛的�
 | 入口 | 用途 |
 |---|---|
 | Context Operating Skill | L0–L3 渐进读取、状态处理、角色与事务共用规则 |
+| `upgrade` | 默认只读预览知识规范差异，确认计划和选区后通过 Deep Update 原位升级 |
 | `init` | 首次建立最小完整的 Domain 与 Document 体系 |
 | `update` | 同步获得授权范围内的持久工程事实 |
 | `prune` | 在保留唯一知识和源码覆盖的前提下收敛知识 |
@@ -35,6 +36,51 @@ Recorder 是 transaction candidate 的唯一语义作者；Main Assistant 负责
 角色沿用七项 Brief，交接使用各角色的六项输出。交接结果只在会话中传递，正式反馈文件仍遵守原有五节格式。
 结构说明、计量方法和行为验收边界见 `prompts.md`。使用完整交付单元，勿混用不同版本的命令与指南。
 
+## 从 0.11 升到 0.12
+
+各宿主的升级验证步骤见 [宿主验收](./host-validation.md#012-规范升级专项)。
+
+安装完整交付单元后刷新会话并复核 Hook 信任。**已有工程无需重新 Init**。旧版 `format: 1`、
+文档头和确认记录继续有效。新规范 2 通过当前 Markdown 推导，补丁版本变化本身不会触发提示。
+如果有活动事务，先用支持该运行清单的版本处理现场。历史 `context/meta.json` 属于格式迁移，
+需要单独预览和授权 Migrate。不要把缺少新模板章节理解成仓库损坏。
+
+| 现在想做什么 | 建议请求 |
+|---|---|
+| 看看状态 | 检查本项目的 Context 状态，区分规范缺口、源码变化和未核实内容。 |
+| 只做盘点 | 预览 Context 知识升级，列出可保留、补结构、提炼经验和另需授权的内容。先不要写入。 |
+| 先试一个域 | 按刚才的结构方案，只升级我选定的域，保留原有锚点与正文含义。 |
+| 继续补充经验 | 预览知识升级，核对历史案例、决定理由和反例，先列出计划。 |
+
+状态检查和手动 Upgrade 不依赖启动提醒。直接调用 Upgrade 默认只读。结构升级复用已有内容，
+知识升级还调查决策和经验。二者都可按域或文档分批。原位操作保护文档集合、ID、原始文档头、
+权限及公开地址。新增文档、跨篇调整、修改来源或决定需要单独授权。普通 Update 检查新增文档
+和退化，保留旧结构。恢复旧插件不会撤销已写入的知识，回退内容需自行审阅反向变更。
+旧客户端仍能写 format 1，团队如需统一检查可在既有 CI 主动调用新检查，安装不改 CI。
+
+### 新项目的写作规范
+
+正式文档沿用 Markdown、YAML 和 `document/v1`。在业务仓库先执行普通 `repository.inspect`，
+再单独发送 `{"capabilityVersion":2}` 作为 input。确认支持 `templates: 1` 后，按所需类型取一次模板。
+
+```json
+{"protocol":"plugydown.context.runtime","format":1,"capability":"knowledge.inspect","input":{"mode":"template","kind":"guide"}}
+```
+
+`kind` 可选 domain、architecture、decision、guide、reference 或 reflection。
+新建文档时按 `pathPattern` 和 `frontMatter` 填入路径、身份和说明，按需声明来源与关系。
+把 `body` 接在头部之后，替换默认标题和全部 TODO，依据 `questions` 按锚点填写答案。
+原位升级保留原始路径和头部字节。必填 H2 以独立锚点识别，顺序固定，
+标题可翻译。每节在子标题之前要有实质正文，可追加业务章节和旧地址别名。全仓仅一个领域
+附加 `repositoryGuide`。每个域的 `ctx-tasks` 直达每篇子文档中有答案的显式标题。
+
+模板与检查共用 `src/runtime/templates.ts`。协商成功后可省略 `spec`，显式指定时必须匹配。
+事务在开始时冻结写作规范。Init 严格检查全仓，Update 与 Prune 拒绝新增问题。
+普通 Update 还保护没有已知调用方的公开锚点。需要退役时通过单独授权的 Prune 审查去向。
+全仓预览会报告点名的外部 Markdown 指向已删除 Context 文件的链接，`supersedes` 不会重定向旧地址。
+Upgrade 对已授权选区从严。旧客户端未声明写作策略的请求沿用旧行为。需要跨客户端强制时，
+在业务 CI 另行检查全仓 `knowledge.inspect` 的全部页与错误数。结构合规不代表内容正确。
+
 ## 章节与原位升级
 
 在安装了兼容插件的仓库里，可以直接提出以下两次请求。第二次请求应明确选定范围。
@@ -44,11 +90,11 @@ Recorder 是 transaction candidate 的唯一语义作者；Main Assistant 负责
 > 按刚才的计划升级我选定的域。保留原有文档身份、链接、决定和例外。完成校验并报告实际改动与剩余问题。
 
 保留 format 1 和旧确认。域入口按问题路由，文档持有正文、证据和关系，章节按需派生。
-短文可继续使用普通标题。原位重组复用 Update 的候选、复核、审批和恢复，安装不改变知识树。
+既有短文可继续读取。原位重组复用 Update 的候选、复核、审批和恢复，安装不改变知识树。
 旧格式请先单独授权 Migrate。首次 Init 与日常 Update 使用同一写法。
 
 - 从 `src/skills/context/references/runtime.md` 定位调用入口和能力协商。章节坐标见同目录 `reading.md`。
-- 原位计划见 `upgrade.md`，执行条件见 `src/commands/update.md`。最小示例见 `writing.md`。
+- 原位计划见 `upgrade.md`，执行条件见 `src/commands/upgrade.md`。最小示例见 `writing.md`。
 - 完整请求响应与映射示例见 `examples.md`，事务和故障处理分别见 `transaction.md` 与 `recovery.md`。
 - 设计、兼容矩阵和基准结果见 `sections.md`。
 - 在仓库根构建后运行 `pnpm --filter @plugydown/context bench:sections` 可复现两套隔离样例。
@@ -145,7 +191,7 @@ git clone --single-branch --branch release-antigravity https://github.com/wh1teA
 git clone --single-branch --branch release-antigravity https://github.com/wh1teAlter/plugydown.git .agents/plugins/context
 ```
 
-在 Antigravity 中，五个显式命令以带插件前缀的 Skill 暴露：`/context-init`、`/context-update`、`/context-prune`、`/context-migrate`、`/context-compact`（默认配置 `disable-model-invocation: true`，仅由用户显式触发）；三个内部角色以原生后台 Subagent（`agents/*.md`，`mainAgent: false, subagent: true`）注册。升级先更新对应 checkout 或插件目录，再通过 `agy plugin list --json` 确认版本与安装路径生效。
+在 Antigravity 中，六个显式命令以带插件前缀的 Skill 暴露：`/context-init`、`/context-update`、`/context-upgrade`、`/context-prune`、`/context-migrate`、`/context-compact`（默认配置 `disable-model-invocation: true`，仅由用户显式触发）；三个内部角色以原生后台 Subagent（`agents/*.md`，`mainAgent: false, subagent: true`）注册。升级先更新对应 checkout 或插件目录，再通过 `agy plugin list --json` 确认版本与安装路径生效。
 
 OpenCode 1.x 使用业务仓库覆盖层，包含 `.opencode/` 与 `schemas/`。先取得分支：
 
@@ -201,7 +247,7 @@ Pi 原生支持 npm，但本产品保持私有源码包和 Git release 分支发
 在普通 Skill 正文或任意 shell 中也会展开。Runtime 的调用入口见随 Skill 交付的 `references/runtime.md`，按主 Skill 路由选读操作指南。
 六个宿主在会话启动时从最近的 Git 仓库或工作树根目录发现 `context/`，在 Git 仓库外使用启动目录。
 Cursor 优先使用明确的工作目录。缺少工作目录时，仅有一个工作区根目录才自动查询，否则提示先选择工作区。
-发现知识库后只读查询一次 `frontier.query`（深度 1），在 4 KiB 内提供领域 ID 和简介。空间不足时先保留 ID，
+发现知识库后只读查询一次 `knowledge.inspect` 的 `startup` 模式，在 4 KiB 内提供领域 ID 和简介。空间不足时先保留 ID，
 截断或分页时标记索引不完整。查询限时 1.5 秒，支持超时配置的宿主将 Hook 限时设为 3 秒。
 查询失败时按提示运行 `repository.inspect`。使用正式知识前仍须执行该检查。新仓库需主动运行 Init。
 
@@ -296,11 +342,19 @@ context/
 安全终态自动清理对应 evidence、Investigation、run 和 lock；成功晋升或显式丢弃后清理 Feedback。只有
 可继续的中断或人工恢复保留现场。产品不删除 `.scratch/`、集合根或其他工具的 sibling。
 
+## 升级提醒的范围
+
+启动只分析有界域入口，超过 100 个域、128 KiB 域正文、索引不完整或存在写锁时不附加提示。
+无信号不能证明所有文档达标。六个宿主统一采用无状态 `additionalContext` 维护期提示（不写仓库、
+安装目录或用户数据文件），只在用户主动维护 Context 时核实，不打断无关任务。
+各端界面和审核条件见 `host-validation.md`。
+
 ## Runtime
 
 私有 Runtime 通过同一入口提供以下能力。
 
-- `repository.inspect`
+- `repository.inspect`（旧版 `capabilities: true` 与独立新版 `capabilityVersion: 2` 探测）
+- `knowledge.inspect`（启动 `startup`、按类型读取 `template` 和可分页 `check`）
 - `frontier.query`
 - `document.outline`、`section.read`、`section.references`
 - `upgrade.preview`

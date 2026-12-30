@@ -1,7 +1,7 @@
 ---
 schema: plugydown.context.document/v1
 id: development-standards.describe-mechanisms-not-rewritten-values
-description: Prose that quotes a value an automated step rewrites goes false at every rewrite while the mechanism stays true, so a Document should describe the mechanism and name where the current value lives.
+description: "版本号变动让文档反复失效时，用一次反事实检查决定保留数值、改写说明，还是只更新确认记录。"
 kind: reflection
 domain: development-standards
 relations:
@@ -9,82 +9,66 @@ relations:
     - development-standards
   related:
     - development-standards.coding-and-comments
-    - package-context.packaging
-    - package-context.meta-ledger
+    - package-context.delivery-and-verification
+    - package-context.transactions-and-recovery
   supersedes:
     - authority-workflow.describe-mechanisms-not-rewritten-values
 code:
   paths:
     - packages/context/src/internal-roles/recorder.md
     - packages/context/src/skills/context/references/writing.md
+    - packages/context/src/commands/update.md
+    - packages/context/package.json
+    - packages/context/aaplugin.config.ts
+    - .github/workflows/release.yml
 ---
 
 <a id="ctx-mechanisms"></a>
-# Describe mechanisms, not the values an automated step rewrites
+# 为什么发布一次就要改一次文档
 
-When release automation changes an input, first ask whether the claim would survive a value-only change.
-See the [boundary test](#ctx-boundary) and the [exceptions](#ctx-exceptions) before rewriting a reference.
+把版本号换成下一个合法值，其他代码保持原样。读者需要执行的动作会变吗？用这个问题区分该长期维护的规则和应当临时查询的值。
 
-<a id="ctx-pattern"></a>
-## Pattern
-
-Prose that quotes a value an automated step rewrites — a release version, a hash, a generated id, a count that drifts
-with routine work — goes false at every such step. The mechanism the prose was written to explain stays true throughout.
-Each rewrite therefore turns a correct Document into an incorrect one, and each repair is knowledge-maintenance work
-that told the reader nothing new.
-
+<a id="ctx-trigger"></a>
 <a id="ctx-signals"></a>
-## Trigger signal
+## 只改版本，说明就失真
 
-Either of these means the pattern is present:
+常见信号是发布变更只触及包清单，介绍打包流程的段落却马上需要重写。先核对实际差异。来源不匹配也可能是实现变化，不能一律当成版本噪声。
 
-- A Document's `code.paths` include a file that releases rewrite, such as a `package.json`, and its body quotes a value
-  taken from that file.
-- A confirmation review finds that the only drift in a stale Document is that quoted value.
+<a id="ctx-observation"></a>
+<a id="ctx-pattern"></a>
+## 仓库里发生过什么
 
+历史发布提交 `68ace94`、`d0a4a14` 修改了 Context 的包版本。旧打包说明曾把当时的版本、作者和其他字段值抄进正文。`bb91892` 改为说明配置从哪里读取、如何转交这些字段。
+
+<a id="ctx-cause"></a>
 <a id="ctx-failure"></a>
-## The common failure
+## 为什么简单改数字解决不了问题
 
-"Repairing" the Document by updating the value to the new one. This forces another edit at the next rewrite, because
-the new value is exactly as perishable as the old. Describing the mechanism would instead let a targeted review confirm
-the still-accurate inputs without a prose edit. Between the rewrite and the repair the Document also asserts something false.
+维护者在发布前更新包清单，[发行工作流](../../../.github/workflows/release.yml)据此读出版本。文档中的副本需要另一轮同步。下一次发布还会过期。把包清单从来源中删掉也会隐藏真正改变交付行为的修改。
 
 <a id="ctx-correction"></a>
-## Correction
+## 只保留一次事实
 
-Describe the mechanism, name the file that holds the current value, and quote nothing the step rewrites. For example,
-state which fields the [build configuration](../../package-context/design/packaging.md#ctx-configuration) forwards from `package.json`, which of them a platform block reuses, and which
-exist only in the configuration because npm has no equivalent, then tell the reader to read `package.json` for current
-values. That states everything the reader needs and stays true across every release.
+例如说明“构建配置从 `package.json` 读取版本，发行工作流据此生成标签”。需要当前值时直接读[包清单](../../../packages/context/package.json)。需要判断转发关系时看[构建配置](../../../packages/context/aaplugin.config.ts)。
 
 <a id="ctx-drift"></a>
-## Confirmation nuance
+### 正文没变为什么还要复核
 
-`code.paths` hashes file content, so a Document citing a rewritten file may lose its exact match even if the prose remains accurate.
-What changes is the outcome: the Document is still true, a review finds it accurate, and it is settled through
-[ordinary confirmation-only Update](../../package-context/manual/migration-and-confirmation.md#ctx-after-merge) without an edit. Drop the path from `code.paths` only if nothing else in the Document depends on
-that file; otherwise the Document loses the signal that would catch a real change to the mechanism.
+`code.paths` 参与来源指纹。只有读完整篇和当前来源、确认原结论仍准确后，普通 Update 才可在 begin 中列出 `confirmedDocumentIds`。无需为生成确认而改正文，也不用派 Recorder。若字段来源或发布条件改变，仍应修订对应结论。
 
 <a id="ctx-boundary"></a>
-## Boundary test
+## 什么时候应当写出精确值
 
-If the claim stays true when only the value changes, do not recite the value.
+如果换一个值会改变兼容性、合法输入或判断结果，读者需要看到原值和适用条件。
 
 <a id="ctx-exceptions"></a>
-## Counter-examples
+### 两个反例
 
-The pattern does not apply when the value is the knowledge:
+- `format: 1` 是协议接受条件。写成“最新格式”会让调用者无法构造请求。
+- 说明某次回归时，受影响的版本区间就是证据。保留区间，并链接验证该区间的测试或变更记录。
 
-- A `reference` that lists capability names, required fields, or error codes quotes them exactly, because the reader needs
-  the literal. A renamed protocol field making such a Document stale is the correct signal, since the claim itself
-  changed.
-- A count the build enforces, and a constant that is bumped deliberately, such as the shared compatibility `format`, are knowledge.
-  Changing either is a decision someone made, not a side effect of routine work.
-
+<a id="ctx-verification"></a>
 <a id="ctx-evidence"></a>
-## Evidence
+## 如何复核这条经验
 
-`package-context.packaging` quoted the package version and was updated in place as releases moved it. The 0.2.0 and 0.3.0
-releases (68ace94, d0a4a14) each made the recital false again, and bb91892 replaced it with a mechanism description. The
-[Writing guide](../../../packages/context/src/skills/context/references/writing.md) now owns the rule.
-The [Recorder](../../../packages/context/src/internal-roles/recorder.md) receives it with the role assignment.
+查看 `git show bb91892 -- context/delivery/design/packaging.md` 的历史差异，再对照[写作指南](../../../packages/context/src/skills/context/references/writing.md)、[记录者职责](../../../packages/context/src/internal-roles/recorder.md)与[普通更新](../../../packages/context/src/commands/update.md)。若读者据此无法判断合法输入，就补回准确的契约值。

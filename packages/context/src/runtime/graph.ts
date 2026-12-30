@@ -16,6 +16,7 @@ import {
   readUtf8File,
 } from './repository.js'
 import { compareCodeUnits } from './stable-json.js'
+import { DOCUMENT_CATEGORIES } from './templates.js'
 
 /** 按领域索引的文档集合，领域入口文档单独标识。 */
 export interface DomainNode {
@@ -90,7 +91,7 @@ export interface KnowledgeGraph {
 // 领域 ID 的小写 kebab-case 校验规则。
 const DOMAIN_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 // 正式领域目录允许的三个文档分类子目录。
-const CATEGORIES = new Set(['design', 'manual', 'reflections'])
+const CATEGORIES = new Set<string>(Object.values(DOCUMENT_CATEGORIES).filter(Boolean))
 // 账本诊断对外使用的规范仓库相对路径。
 const META_PATH_FOR_ISSUE = 'context/meta.json'
 

@@ -1,7 +1,7 @@
 ---
 schema: plugydown.context.document/v1
 id: engineering
-description: Shared monorepo engineering — workspace and toolchain, AAPlugin ownership, CI/release infrastructure and adding packages. Product implementation belongs to its package Domain.
+description: "共享工程入口。查 workspace 与依赖、AAPlugin 分工、接入子包、CI 双构建，以及手动发布和失败重试。"
 kind: domain
 domain: engineering
 relations:
@@ -14,41 +14,31 @@ code:
   paths:
     - README.md
     - AGENTS.md
-    - package.json
-    - pnpm-workspace.yaml
-    - .github/workflows/ci.yml
-    - .github/workflows/release.yml
 ---
 
 <a id="ctx-engineering"></a>
-# Shared engineering
+# 从子包到发布分支
 
-Plugydown is a monorepo of AI workflow products. Each directory under `packages/` owns a product built with AAPlugin;
-framework lifecycle and host rendering belong upstream. This Domain owns infrastructure and boundaries shared by those
-products. It does not make `packages/context` internals into a reusable framework.
+先判断问题发生在哪一步。pnpm 发现子包，AAPlugin 生成宿主产物，GitHub Actions 决定哪些产物可以发布。任一步通过都不能替代下一步的检查。
 
-<a id="ctx-ownership"></a>
-## Route by ownership
+<a id="ctx-scope"></a>
+## 哪些决定属于共享工程
 
-| Question | Start here | Follow when relevant |
-|---|---|---|
-| Can I change a dependency or build input? | [Version policy](design/workspace-and-delivery.md#ctx-dependencies) | [Ownership](design/aaplugin-boundaries.md#ctx-ownership) |
-| A platform output is missing. Can I patch it? | [Prohibited workarounds](design/aaplugin-boundaries.md#ctx-forbidden) | [Investigate a framework gap](design/aaplugin-boundaries.md#ctx-gaps) |
-| What runs locally and in CI? | [Root scripts](design/workspace-and-delivery.md#ctx-scripts) | [Repeated-build comparison](design/workspace-and-delivery.md#ctx-ci) |
-| How does a release retry work? | [Branches, tag and dry run](design/workspace-and-delivery.md#ctx-release) | [Context acceptance](../package-context/manual/build-and-acceptance.md#ctx-host-sessions) |
-| How do I add a product? | [Onboarding steps](manual/adding-a-package.md#ctx-onboarding) | [Publication boundary](#ctx-expansion) |
-| What must contributors check? | [Development standards](../development-standards/domain.md#ctx-standards) | [Git safety](../development-standards/manual/coding-and-comments.md#ctx-git-safety) |
-| How does the Context product work? | [Runtime and maintenance](../package-context/domain.md#ctx-tasks) | [Platform delivery](../package-context/design/packaging.md#ctx-roles) |
-
-Use flat peer Domains. Put each product's implementation and delivery decisions in `package-<directory-name>`.
-Put shared tooling in `engineering` and contributor obligations in `development-standards`. Each Domain has a
-`domain.md` and may have populated `design/`, `manual/` and `reflections/` directories.
-An extra `context/packages/<name>/` layer fails [placement checks](../package-context/design/document-grammar.md#ctx-placement).
-Reserve `requires` for essential reading and `related` for optional context.
+跨包工具、构建约束和发布基础设施归这里。代码与测试规范看[开发指南](../development-standards/domain.md#ctx-repo-guide)。Context 的协议、知识和分发细节看[产品域](../package-context/domain.md#ctx-tasks)。新增产品用同层的 `package-<目录名>` 域，避免再套一层 `context/packages/`。
 
 <a id="ctx-expansion"></a>
-## Current expansion boundary
+### 我加了包，为什么 CI 没报错却没有产物
 
-Workspace discovery and several root commands already cover `packages/*`. The current CI byte comparison and release
-workflow explicitly target Context. Adding a workspace package alone does not publish it. The onboarding guide names
-the integration work needed to extend those package-specific steps without adding a second builder.
+先在日志里核实[根脚本实际运行了哪些包](design/workspace-and-delivery.md#ctx-scripts)，再看[双构建选择器](design/workspace-and-delivery.md#ctx-ci)和[发布目标](design/workspace-and-delivery.md#ctx-release)。能被 workspace 发现，只能证明接入了第一步。
+
+<a id="ctx-tasks"></a>
+<a id="ctx-ownership"></a>
+## 按故障或改动选入口
+
+| 我遇到的情况 | 先核对 | 然后确认 |
+|---|---|---|
+| 升级 AAPlugin，锁文件变了 | [版本集中在哪里](design/workspace-and-delivery.md#ctx-dependencies) | [为何不能自动漂移](design/aaplugin-boundaries.md#ctx-rationale) |
+| 只想给一个平台增加资源 | [谁能生成它](design/aaplugin-boundaries.md#ctx-ownership) | [现有接口不够时怎么办](design/aaplugin-boundaries.md#ctx-gaps) |
+| 本地全绿，CI 的两份快照却不同 | [实际比较范围](design/workspace-and-delivery.md#ctx-ci) | [本地复现](../development-standards/manual/testing-and-validation.md#ctx-reproducibility) |
+| 发布中断，能否重跑 | [按标签和分支判断](design/workspace-and-delivery.md#ctx-release) | [发布单元选对了吗](../package-context/design/delivery-and-verification.md#ctx-packaging) |
+| 准备增加一个工作流产品 | [要不要拆包](manual/adding-a-package.md#ctx-applicability) | [接入步骤](manual/adding-a-package.md#ctx-procedure)与[验收](manual/adding-a-package.md#ctx-acceptance) |

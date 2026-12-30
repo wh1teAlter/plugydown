@@ -2,13 +2,12 @@ import type { KnowledgeGraph } from './graph.js'
 import type { Markdown, Section } from './markdown.js'
 import type { PreviewInput, RuntimeRequest, RuntimeResponse, SectionDecision } from './protocol.js'
 import type { JsonObject, JsonValue } from './stable-json.js'
-import { Buffer } from 'node:buffer'
 import { checkConfirmations, selectDocumentIds } from './confirmation.js'
-import { frontMatterFingerprint } from './document.js'
 import { loadKnowledge } from './graph.js'
+import { assertInPlace } from './in-place.js'
 import { MarkdownIndex, parseMarkdown } from './markdown.js'
 import { RuntimeFault, sha256 } from './protocol.js'
-import { assertSourcePattern, decodeUtf8, fingerprintTree, MAX_MARKDOWN_BYTES, readLockOwner, readRegularBytes, readTree } from './repository.js'
+import { assertSourcePattern, decodeUtf8, fingerprintTree, MAX_MARKDOWN_BYTES, readLockOwner, readRegularBytes } from './repository.js'
 import { projectPage, VIEW_VERSION } from './sections.js'
 import { compactJson } from './stable-json.js'
 import { reviewCandidatePath } from './transaction.js'
@@ -29,7 +28,7 @@ async function externalDocuments(root: string, files: readonly string[]) {
 }
 
 /** 逐项记录出站和入站引用；域外文档只提供调用方事实。 */
-async function references(root: string, graph: KnowledgeGraph, index: MarkdownIndex, ids: Set<string>, external: Awaited<ReturnType<typeof externalDocuments>>): Promise<JsonObject[]> {
+async function references(root: string, graph: KnowledgeGraph, index: MarkdownIndex, ids: Set<string>, repository: boolean, external: Awaited<ReturnType<typeof externalDocuments>>): Promise<JsonObject[]> {
   // 域内出站与范围外入站的可审阅事实。
   const rows: JsonObject[] = []
   // 文档只在本次盘点中参与入链检查。
@@ -38,7 +37,9 @@ async function references(root: string, graph: KnowledgeGraph, index: MarkdownIn
     for (const link of view.links) {
       // 仅记录与目标范围有关的引用。
       const result = await index.resolve(root, path, link)
-      if (selected || (typeof result.targetDocumentId === 'string' && ids.has(result.targetDocumentId))) {
+      // 目标文档已退役时无法匹配 ID。只在全仓盘点纳入明确指向 Context 的缺失入链。
+      const retired = repository && result.reason === 'TARGET_MISSING' && typeof result.path === 'string' && result.path.startsWith('context/')
+      if (selected || retired || (typeof result.targetDocumentId === 'string' && ids.has(result.targetDocumentId))) {
         const { path: targetPath, ...linkFacts } = result
         rows.push({ type: 'link', path, direction: selected ? 'outgoing' : 'incoming', ...linkFacts, ...(targetPath ? { targetPath } : {}) })
       }
@@ -50,6 +51,30 @@ async function references(root: string, graph: KnowledgeGraph, index: MarkdownIn
 /** 比较直属内容，防止子节变化导致无关父节被计为重写。 */
 function directHash(view: Markdown, section: Section): string {
   return sha256(view.bytes.subarray(section.startByte, section.directEndByte))
+}
+
+/** 只忽略 ATX 标题层级，链接、行内标记、Setext 下划线和标题后的原始字节均须保持。 */
+function sameHeadingAndBody(before: Markdown, old: Section, after: Markdown, next: Section): boolean {
+  /** AST 止点统一处理多行标题、CR、LF 及混合换行。 */
+  function source(view: Markdown, section: Section): string {
+    return view.bytes.toString('utf8', section.headingByte, section.headingEndByte).replace(/^( {0,3})#{1,6}(?=[ \t]|$)/, '$1#')
+  }
+  return source(before, old) === source(after, next)
+    && before.bytes.subarray(old.headingEndByte, old.directEndByte).equals(after.bytes.subarray(next.headingEndByte, next.directEndByte))
+}
+
+/** 仅当旧节显式锚点与直属正文均无变化时自动匹配唯一目标节，免去样板映射。 */
+function anchorPreservedTarget(before: Markdown, after: Markdown, old: Section): Section | undefined {
+  if (!old.level || !old.anchors.length)
+    return undefined
+  // 所有旧显式标题锚点必须唯一且仍指向候选中的同一标题节。
+  const targets = old.anchors.map(name => after.targets.get(name))
+  const first = targets[0]
+  if (!first || first === 'block' || targets.some(target => target !== first))
+    return undefined
+  if (old.blocks.some(block => after.targets.get(block.name) !== 'block'))
+    return undefined
+  return old.title === first.title && sameHeadingAndBody(before, old, after, first) ? first : undefined
 }
 
 /** 旧地址到候选地址的精确映射；未能证明不变时必须由角色解释去向。 */
@@ -70,10 +95,12 @@ function mappings(documentId: string, before: Markdown, after: Markdown, decisio
     const same = byId.get(from)
     // 仅相同地址及相同直属字节可默认保留。
     const unchanged = same && directHash(before, old) === directHash(after, same)
+    // 正文与标题未变且公开锚点仍唯一对应时自动视为保留或移动。
+    const moved = !decision && !unchanged ? anchorPreservedTarget(before, after, old) : undefined
     // 需角色核实的去向显式标为 review。
-    const action = decision?.action ?? (unchanged ? 'keep' : 'review')
+    const action = decision?.action ?? (unchanged ? 'keep' : moved ? (moved.sectionId === from ? 'keep' : 'move') : 'review')
     // 一处旧内容可转移到多个候选位置。
-    const to = decision?.to ?? (unchanged ? [from] : [])
+    const to = decision?.to ?? (unchanged ? [from] : moved ? [`#${old.anchors[0]}`] : [])
     // 逐个核实候选目的地是否存在。
     const targets = to.map(address => address.startsWith('#') ? after.targets.get(address.slice(1)) : byId.get(address))
     // 标题别名及块地址均属公开入口。
@@ -103,39 +130,12 @@ function mappings(documentId: string, before: Markdown, after: Markdown, decisio
       bytes: old.directEndByte - old.startByte,
       action,
       to: [...to],
-      reason: decision?.reason ?? (unchanged ? 'identical' : 'trace-required'),
+      reason: decision?.reason ?? (unchanged ? 'identical' : moved ? 'anchor-preserved' : 'trace-required'),
       problems: [...new Set(problems)],
       targets: targets.flatMap(target => target && target !== 'block' ? [target.sectionId] : []),
     })
   }
   return rows
-}
-
-/** 比对磁盘实际文件及权限，避免规范化掩盖越界改动。 */
-async function assertInPlace(root: string, live: KnowledgeGraph, candidate: KnowledgeGraph, ids: Set<string>): Promise<void> {
-  if (candidate.formalState !== 'ready' || live.documents.size !== candidate.documents.size)
-    throw new RuntimeFault('PREVIEW_STRUCTURE_CHANGED', 'Correct candidate structure or authorize identity changes separately.')
-  // 正式文件的原始字节与权限。
-  const files = new Map((await readTree(root, live.contextPath)).map(file => [file.path, file]))
-  // 候选路径映射回正式地址以逐文件比较。
-  const copies = new Map((await readTree(root, candidate.contextPath)).map(file => [`context${file.path.slice(candidate.contextPath.length)}`, file]))
-  for (const doc of live.documents.values()) {
-    // 候选中应保留身份的对应文档。
-    const next = candidate.documents.get(doc.id)
-    // 原始文件含未规范化的 YAML。
-    const before = files.get(doc.path)
-    // 原位重组只允许编辑授权正文。
-    const after = copies.get(doc.path)
-    if (!next || !after || !before || before.mode !== after.mode || doc.path !== next.path)
-      throw new RuntimeFault('PREVIEW_SCOPE_CHANGED', 'Preserve identities, paths and permissions.', doc.path)
-    // 仅允许正文变化，保留完整头部字节（含 BOM 和原换行）。
-    const prefix = before.bytes.subarray(0, before.bytes.length - Buffer.byteLength(doc.rawBody))
-    const updatedPrefix = after.bytes.subarray(0, after.bytes.length - Buffer.byteLength(next.rawBody))
-    if (frontMatterFingerprint(doc) !== frontMatterFingerprint(next) || !prefix.equals(updatedPrefix)
-      || (!ids.has(doc.id) && !before.bytes.equals(after.bytes))) {
-      throw new RuntimeFault('PREVIEW_SCOPE_CHANGED', 'Preserve identities, paths, metadata, permissions and all unselected bytes.', doc.path)
-    }
-  }
 }
 
 /**
@@ -165,7 +165,7 @@ export async function upgradePreview(root: string, request: RuntimeRequest): Pro
   // 旧文档视图独立于候选。
   const original = new MarkdownIndex(live)
   // 保留旧入口及全部已知调用方。
-  const originalLinks = await references(root, live, original, ids, external)
+  const originalLinks = await references(root, live, original, ids, scope.kind === 'repository', external)
   // 范围、来源与引用共同约束本轮计划。
   const snapshotFingerprint = sha256(compactJson({
     upgradePreview: 1,
@@ -187,7 +187,7 @@ export async function upgradePreview(root: string, request: RuntimeRequest): Pro
   // 候选链接只能在同一候选图中解析。
   const index = runId ? new MarkdownIndex(candidate) : original
   // 重新检查实际候选的所有相关入口。
-  const links = runId ? await references(root, candidate, index, ids, external) : originalLinks
+  const links = runId ? await references(root, candidate, index, ids, scope.kind === 'repository', external) : originalLinks
   // 仅本次角色审查提供的去向，不持久化。
   const decisions = new Map<string, SectionDecision>()
   for (const decision of input.decisions ?? []) {

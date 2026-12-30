@@ -1,5 +1,5 @@
 import type { ConfirmationRecord } from './confirmation.js'
-import type { ContextDocument, ConvergenceBaseline, DocumentLedger, MetadataManifest } from './document.js'
+import type { ConvergenceBaseline, DocumentLedger, MetadataManifest } from './document.js'
 import type { KnowledgeGraph } from './graph.js'
 import type { Diagnostic, RuntimeRequest, RuntimeResponse, Scope, TransactionApproval, TransactionBeginInput, TransactionCommand, TransactionCommitInput, TransactionMode, TransactionResumeInput, TransactionValidateInput } from './protocol.js'
 import type { GitEvidence, SourceExpansionResult, TreeFile } from './repository.js'
@@ -9,11 +9,12 @@ import { Buffer } from 'node:buffer'
 import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
+import { authoringIssues } from './authoring.js'
 import { confirmationKey, parseConfirmation, readConfirmationStore } from './confirmation.js'
 import { bodyFingerprint, frontMatterFingerprint, serializeMetadataManifest, sourceFingerprint } from './document.js'
 import { graphMetrics, loadKnowledge } from './graph.js'
 import { planLegacyMigration } from './migration.js'
-import { diagnostic, FORMAT, isRecord, RuntimeFault, sha256, transactionResponse } from './protocol.js'
+import { authoringFields, diagnostic, FORMAT, isRecord, RuntimeFault, sha256, transactionResponse } from './protocol.js'
 import { assertGitEvidencePath, assertSourcePattern, CONTEXT_ROOT, declarationMatches, expandSourcePatternSets, filesystemOperation, fingerprintTree, LOCK_KIND, LOCK_ROOT, lstatRepositoryPath, MAX_JSON_TEXT_BYTES, readGitEvidence, readLockOwner, readTree, readUtf8File, resolveRepositoryPath, resolveRepositoryRoot, RUNS_ROOT, SCRATCH_ROOT, throwFilesystemFault } from './repository.js'
 import { planRetention } from './retention.js'
 import { compareCodeUnits, stableJson } from './stable-json.js'
@@ -67,6 +68,8 @@ interface ManifestBase {
   readonly derivedConfirmationKeys: readonly string[]
   /** 本 run 曾生成的入口字节摘要，避免把人工篡改视为 Runtime 所有物。 */
   readonly derivedMetadataFingerprints: readonly string[]
+  /** 新客户端主动选用的规范，恢复和重验均沿用。 */
+  readonly authoring?: NonNullable<TransactionBeginInput['authoring']>
   /** 仅 migrate 使用，begin 后不可修改。 */
   readonly migrationStrategy?: 'import-trusted' | 'reconfirm'
   /** Runtime 生成的事务 UUID，也是运行目录和写锁所有权标识。 */
@@ -93,6 +96,8 @@ interface ManifestBase {
     readonly contextFingerprint?: string
     /** begin 时宿主显式证据的整体 SHA-256 指纹。 */
     readonly declaredEvidenceFingerprint: string
+    /** 仅写作事务持有，用于跨阶段发现单侧策略、范围或模式丢失和改写。 */
+    readonly authoringFingerprint?: string
     /** begin 时 Git 原始证据文件集合的 SHA-256 指纹。 */
     readonly gitEvidenceFingerprint: string
     /** begin 时宿主证据中的 HEAD 对象 ID。 */
@@ -177,6 +182,7 @@ function validatedPair(manifest: ValidatedManifest): ValidatedPair {
 function baseFacts(manifest: TransactionManifest): ManifestBase {
   return {
     kind: manifest.kind,
+    ...(manifest.authoring && { authoring: manifest.authoring }),
     ...(manifest.compact === undefined ? {} : { compact: manifest.compact }),
     format: manifest.format,
     derivedConfirmationKeys: manifest.derivedConfirmationKeys,
@@ -330,12 +336,31 @@ function parseCompactBasis(value: unknown): CompactBasis {
   return value as unknown as CompactBasis
 }
 
+/** 冻结新版写作事务的授权输入，作为清单一致性检查，不提供身份认证。 */
+function authoringSnapshot(runId: string, input: TransactionBeginInput) {
+  if (!input.authoring)
+    return {}
+  // 路径及仅确认集合在写入清单时排序，恢复时用相同顺序比对。
+  const facts = [
+    runId,
+    input.authoring,
+    input.command,
+    input.mode,
+    input.dryRun,
+    input.scope,
+    input.gitEvidencePath,
+    [...input.evidencePaths].sort(compareCodeUnits),
+    [...(input.confirmedDocumentIds ?? [])].sort(compareCodeUnits),
+  ]
+  return { authoringFingerprint: sha256(stableJson(facts as JsonValue)) }
+}
+
 /** 严格解析事务清单并检查阶段、快照与批准的交叉约束。 */
 function parseManifest(value: unknown): TransactionManifest {
   if (!isRecord(value) || !exactKeys(
     value,
     ['kind', 'format', 'derivedConfirmationKeys', 'derivedMetadataFingerprints', 'runId', 'command', 'mode', 'dryRun', 'scope', 'phase', 'gitEvidencePath', 'evidencePaths', 'snapshot'],
-    ['migrationStrategy', 'confirmedDocumentIds', 'candidateFingerprint', 'sourceEvidenceFingerprint', 'approval', 'recovery', 'compact'],
+    ['authoring', 'migrationStrategy', 'confirmedDocumentIds', 'candidateFingerprint', 'sourceEvidenceFingerprint', 'approval', 'recovery', 'compact'],
   )
   || value.kind !== TRANSACTION_KIND || value.format !== FORMAT
   || !validHashes(value.derivedConfirmationKeys) || !validHashes(value.derivedMetadataFingerprints)
@@ -352,7 +377,7 @@ function parseManifest(value: unknown): TransactionManifest {
     || value.confirmedDocumentIds.some(item => typeof item !== 'string' || !DOCUMENT_ID.test(item))
     || new Set(value.confirmedDocumentIds as string[]).size !== value.confirmedDocumentIds.length))
   || !isRecord(value.snapshot)
-  || !exactKeys(value.snapshot, ['contextState', 'declaredEvidenceFingerprint', 'gitEvidenceFingerprint', 'gitRevision'], ['contextFingerprint'])
+  || !exactKeys(value.snapshot, ['contextState', 'declaredEvidenceFingerprint', 'gitEvidenceFingerprint', 'gitRevision'], ['contextFingerprint', 'authoringFingerprint'])
   || (value.snapshot.contextState !== 'absent' && value.snapshot.contextState !== 'present')
   || typeof value.snapshot.declaredEvidenceFingerprint !== 'string' || !HASH.test(value.snapshot.declaredEvidenceFingerprint)
   || typeof value.snapshot.gitEvidenceFingerprint !== 'string' || !HASH.test(value.snapshot.gitEvidenceFingerprint)
@@ -402,8 +427,17 @@ function parseManifest(value: unknown): TransactionManifest {
   if (value.dryRun === true && phase !== 'staged' && phase !== 'validated')
     inconsistent()
 
+  // 旧清单不引入新字段，读取未知策略时拒绝接管。
+  let writing: Pick<TransactionBeginInput, 'authoring'>
+  try {
+    writing = authoringFields(value, true)
+  }
+  catch {
+    throw new RuntimeFault('TRANSACTION_MANIFEST_INVALID', 'Invalid authoring policy.')
+  }
   // 已通过交叉校验的事务基础事实。
   const base: ManifestBase = {
+    ...writing,
     kind: TRANSACTION_KIND,
     ...(value.command === 'compact' ? { compact: parseCompactBasis(value.compact) } : {}),
     format: FORMAT,
@@ -419,6 +453,7 @@ function parseManifest(value: unknown): TransactionManifest {
     evidencePaths: value.evidencePaths as string[],
     ...(value.confirmedDocumentIds === undefined ? {} : { confirmedDocumentIds: value.confirmedDocumentIds as string[] }),
     snapshot: {
+      ...(typeof value.snapshot.authoringFingerprint === 'string' && { authoringFingerprint: value.snapshot.authoringFingerprint }),
       contextState: value.snapshot.contextState,
       ...(value.snapshot.contextFingerprint === undefined ? {} : { contextFingerprint: value.snapshot.contextFingerprint as string }),
       declaredEvidenceFingerprint: value.snapshot.declaredEvidenceFingerprint,
@@ -426,6 +461,8 @@ function parseManifest(value: unknown): TransactionManifest {
       gitRevision: value.snapshot.gitRevision,
     },
   }
+  if (value.snapshot.authoringFingerprint !== authoringSnapshot(base.runId, base).authoringFingerprint)
+    throw new RuntimeFault('TRANSACTION_MANIFEST_INVALID', 'The frozen authoring inputs changed. Preserve the run for review.')
   if (phase === 'staged') {
     if (value.candidateFingerprint !== undefined || value.sourceEvidenceFingerprint !== undefined
       || approval !== undefined || recovery !== undefined) {
@@ -808,6 +845,7 @@ async function transactionBegin(root: string, input: TransactionBeginInput): Pro
       format: FORMAT,
       derivedConfirmationKeys: [],
       derivedMetadataFingerprints: [],
+      ...(input.authoring && { authoring: input.authoring }),
       ...(input.migrationStrategy === undefined ? {} : { migrationStrategy: input.migrationStrategy }),
       runId,
       command: input.command,
@@ -821,6 +859,7 @@ async function transactionBegin(root: string, input: TransactionBeginInput): Pro
         ? {}
         : { confirmedDocumentIds: [...input.confirmedDocumentIds].sort(compareCodeUnits) }),
       snapshot: {
+        ...authoringSnapshot(runId, input),
         contextState: live.formalState === 'absent' ? 'absent' : 'present',
         ...(live.contextFingerprint === undefined ? {} : { contextFingerprint: live.contextFingerprint }),
         declaredEvidenceFingerprint: evidenceFingerprint,
@@ -851,15 +890,6 @@ function pruneCoverageIssues(live: KnowledgeGraph, candidate: TransactionSourceF
   // 候选知识仍然覆盖的去重源码路径集合。
   const after = new Set([...candidate.pathsByDocument.values()].flatMap(paths => [...paths]))
   return [...new Set(before)].filter(candidatePath => !after.has(candidatePath)).sort(compareCodeUnits)
-}
-
-/** 比较文档位置及规范化内容是否一致，不比较源码审查依据。 */
-function sameDocument(left: ContextDocument | undefined, right: ContextDocument | undefined): boolean {
-  if (left === undefined || right === undefined)
-    return left === right
-  return left.path === right.path
-    && frontMatterFingerprint(left) === frontMatterFingerprint(right)
-    && bodyFingerprint(left) === bodyFingerprint(right)
 }
 
 /** 结合新旧文档、源码路径和 Git 变更计算实际授权的文档集合。 */
@@ -905,11 +935,19 @@ function authorizedDocumentIds(
   return authorized
 }
 
-/** 找出未授权范围内被新增、删除、移动或改写的文档。 */
-function scopeMutationIssues(live: KnowledgeGraph, candidate: KnowledgeGraph, authorized: ReadonlySet<string>): readonly string[] {
-  // 当前选择或授权涉及的稳定身份集合。
-  const ids = new Set([...live.documents.keys(), ...candidate.documents.keys()])
-  return [...ids].filter(id => !authorized.has(id) && !sameDocument(live.documents.get(id), candidate.documents.get(id))).sort(compareCodeUnits)
+/** 拒绝越界增删或移动，返回必须逐字节比对的原始文件路径。 */
+function protectedDocumentPaths(live: KnowledgeGraph, candidate: KnowledgeGraph, authorized: ReadonlySet<string>): Set<string> {
+  // 相对正式根目录定位，同一份清单同时约束原件和候选副本。
+  const paths = new Set<string>()
+  for (const id of new Set([...live.documents.keys(), ...candidate.documents.keys()])) {
+    if (authorized.has(id))
+      continue
+    const before = live.documents.get(id)
+    if (!before || before.path !== candidate.documents.get(id)?.path)
+      throw new RuntimeFault('CANDIDATE_SCOPE_VIOLATION', 'Preserve all documents outside authorized scope.')
+    paths.add(before.path)
+  }
+  return paths
 }
 
 /** 从候选图生成 Init 或 Prune 的规模基线。 */
@@ -1112,8 +1150,8 @@ async function preSwitchFailure(root: string, manifest: TransactionManifest, err
   throw error
 }
 
-/** 检查候选元数据所有权；旧记录按字节和权限保护，新文件必须属于本 run。 */
-async function assertManagedCandidate(root: string, manifest: TransactionManifest, finalRecords?: ReadonlyMap<string, ConfirmationRecord>): Promise<void> {
+/** 复用元数据检查的树快照，同时保护未授权文档的原始字节与权限。 */
+async function assertManagedCandidate(root: string, manifest: TransactionManifest, finalRecords?: ReadonlyMap<string, ConfirmationRecord>, protectedPaths?: ReadonlySet<string>): Promise<void> {
   // 本 run 独占的候选 Context 目录。
   const destination = candidatePath(manifest.runId)
   // 原始正式快照中的文件字节与权限。
@@ -1133,8 +1171,14 @@ async function assertManagedCandidate(root: string, manifest: TransactionManifes
   for (const [relative, file] of original) {
     if (migration && relative === 'meta.json')
       continue
-    if (!migration && !relative.startsWith('.meta/'))
+    if (!migration && !relative.startsWith('.meta/')) {
+      if (protectedPaths?.has(file.path)) {
+        const copy = candidate.get(relative)
+        if (!copy || copy.mode !== file.mode || !copy.bytes.equals(file.bytes))
+          throw new RuntimeFault('CANDIDATE_SCOPE_VIOLATION', 'Preserve bytes and permissions outside authorized scope.', file.path)
+      }
       continue
+    }
     if (!migration && relative === '.meta/manifest.json')
       continue
     // 候选中与原始文件对应的条目。
@@ -1182,7 +1226,6 @@ async function assertManagedCandidate(root: string, manifest: TransactionManifes
 
 /** 在写文件前持久化累计所有权，重试只清理本 run 的过期派生记录。 */
 async function writeDerivedMetadata(root: string, manifest: TransactionManifest, metadata: MetadataManifest, records: ReadonlyMap<string, ConfirmationRecord>): Promise<TransactionManifest> {
-  await assertManagedCandidate(root, manifest)
   // 本 run 独占的候选 Context 目录。
   const destination = candidatePath(manifest.runId)
   // 用于保护既有证据的正式文件集合。
@@ -1420,6 +1463,7 @@ async function transactionValidate(root: string, input: TransactionValidateInput
     // 按工作流规则推导的格式入口与保留基线。
     let metadata: MetadataManifest
     if (migration !== undefined) {
+      await assertManagedCandidate(root, manifest)
       records = migration.records
       metadata = migration.metadata
       sourceEvidenceFingerprint = await declaredEvidenceFingerprint(root, manifest.evidencePaths)
@@ -1435,10 +1479,13 @@ async function transactionValidate(root: string, input: TransactionValidateInput
         return candidateEditRequired(manifest, candidateDiagnostics(candidate, sources))
       // 从 begin 固定范围推导出的可写文档集合。
       const authorized = authorizedDocumentIds(manifest.scope, live, candidate, sources.pathsByDocument, git)
-      if (scopeMutationIssues(live, candidate, authorized).length > 0)
-        return candidateEditRequired(manifest, [diagnostic('CANDIDATE_SCOPE_VIOLATION', 'Candidate modifies a Document outside authorized scope.')])
+      await assertManagedCandidate(root, manifest, undefined, protectedDocumentPaths(live, candidate, authorized))
       if (manifest.command === 'prune' && (live.sourceState !== 'ready' || pruneCoverageIssues(live, sources).length > 0))
         return candidateEditRequired(manifest, [diagnostic('PRUNE_COVERAGE_LOST', 'Prune requires complete existing source coverage.')])
+      // 先拦截结构错误，避免为不合格候选派生机器记录。
+      const issues = await authoringIssues(root, live, candidate, manifest.authoring, manifest.scope, manifest.command)
+      if (issues.length)
+        return candidateEditRequired(manifest, issues)
       records = deriveRecords(manifest, candidate, live, sources, authorized)
       metadata = deriveMetadata(manifest, candidate, live)
       sourceEvidenceFingerprint = sources.sourceEvidenceFingerprint
@@ -1457,9 +1504,13 @@ async function transactionValidate(root: string, input: TransactionValidateInput
         return candidateEditRequired(manifest, [diagnostic('CANDIDATE_SOURCE_STALE', 'Sources changed during validation.'), ...candidateDiagnostics(validated, finalSources)])
       // 从 begin 固定范围推导出的可写文档集合。
       const authorized = authorizedDocumentIds(manifest.scope, live, validated, finalSources.pathsByDocument, git)
-      if (scopeMutationIssues(live, validated, authorized).length > 0)
-        return candidateEditRequired(manifest, [diagnostic('CANDIDATE_SCOPE_VIOLATION', 'Candidate changed outside scope during validation.')])
-      await assertManagedCandidate(root, manifest, deriveRecords(manifest, validated, live, finalSources, authorized))
+      // 不沿用第一次读取的选区结果，防止两次验证之间更换文件。
+      const protectedPaths = protectedDocumentPaths(live, validated, authorized)
+      // 重读后再次验证同一策略，不能利用两次读取间的正文变化绕过。
+      const issues = await authoringIssues(root, live, validated, manifest.authoring, manifest.scope, manifest.command)
+      if (issues.length)
+        return candidateEditRequired(manifest, issues)
+      await assertManagedCandidate(root, manifest, deriveRecords(manifest, validated, live, finalSources, authorized), protectedPaths)
     }
     if (serializeMetadataManifest(validated.metadata!) !== serializeMetadataManifest(metadata)
       || await fingerprintTree(root, candidatePath(manifest.runId)) !== validated.contextFingerprint) {
@@ -1522,9 +1573,15 @@ async function validatedFacts(root: string, manifest: TransactionManifest): Prom
   const sources = migration === undefined ? await transactionSourceFacts(root, graph, manifest.evidencePaths) : undefined
   if (sources !== undefined && sources.expansion.issues.length > 0)
     throw new RuntimeFault('CANDIDATE_SOURCE_INVALID', 'The transaction candidate source evidence is incomplete.')
+  // 权限位不参与树指纹，切换和恢复前必须再次检查范围外文件。
+  const authorized = sources && authorizedDocumentIds(manifest.scope, live, graph, sources.pathsByDocument, await readGitEvidence(root, manifest.gitEvidencePath))
   // 由完整四字段元组组成的确认集合，无 latest 指针。
-  const records = migration?.records ?? deriveRecords(manifest, graph, live, sources!, authorizedDocumentIds(manifest.scope, live, graph, sources!.pathsByDocument, await readGitEvidence(root, manifest.gitEvidencePath)))
-  await assertManagedCandidate(root, manifest, records)
+  const records = migration?.records ?? deriveRecords(manifest, graph, live, sources!, authorized!)
+  await assertManagedCandidate(root, manifest, records, authorized && protectedDocumentPaths(live, graph, authorized))
+  // 切换前可能发生未在正文中反映的链接目标变化。
+  const issues = await authoringIssues(root, live, graph, manifest.authoring, manifest.scope, manifest.command)
+  if (issues.length)
+    throw new RuntimeFault('CANDIDATE_INVALID', 'Candidate no longer meets the authoring policy.')
   // 依据固定工作流规则重新推导的入口，用于拒绝过期或改写状态。
   const expectedMetadata = migration?.metadata ?? deriveMetadata(manifest, graph, live)
   if (serializeMetadataManifest(graph.metadata!) !== serializeMetadataManifest(expectedMetadata))
@@ -2041,5 +2098,28 @@ export async function reviewCandidatePath(root: string, runId: string, scope: Sc
   }
   await assertSnapshotFresh(root, manifest)
   await assertDeclaredEvidenceFresh(root, manifest)
+  return candidatePath(runId)
+}
+
+/**
+ * 只读定位待检查的规范候选，不接收调用者提供的文件路径。
+ * @param root - 业务根目录。
+ * @param runId - 当前运行身份。
+ * @param scope - 必须精确匹配的冻结选区。
+ * @returns 锁内候选的仓库相对位置。
+ * @throws 锁、快照、命令、策略或选区不符时停止。
+ * @remarks 仅在新写作事务的暂存或已验证阶段使用。
+ */
+export async function writingCandidatePath(root: string, runId: string, scope: Scope): Promise<string> {
+  // 必须先验证当前锁，不能以用户提供的身份直接访问运行目录。
+  const lock = await readLockOwner(root)
+  if (lock.state !== 'valid' || lock.runId !== runId)
+    throw new RuntimeFault('PREVIEW_RUN_INVALID', 'Inspect the active authoring run.')
+  const manifest = await loadManifest(root, runId)
+  if (!manifest.authoring || !['staged', 'validated'].includes(manifest.phase)
+    || stableJson(manifest.scope as JsonValue) !== stableJson(scope as JsonValue)) {
+    throw new RuntimeFault('PREVIEW_RUN_INVALID', 'Match the authoring run and its exact scope.')
+  }
+  await assertPreSwitchSnapshotFresh(root, manifest)
   return candidatePath(runId)
 }

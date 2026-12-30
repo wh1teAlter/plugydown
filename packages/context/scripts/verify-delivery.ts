@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import { parse } from 'yaml'
 import deliveries from '../delivery.json' with { type: 'json' }
+import pkg from '../package.json' with { type: 'json' }
 import runtimeSchema from '../public/schemas/runtime.schema.json' with { type: 'json' }
 import { verifyPrompts } from './prompts.ts'
 
@@ -63,7 +64,7 @@ export async function snapshot(root: string): Promise<Record<string, {
 }
 
 /** 在业务仓库 cwd 启动已构建 Runtime，验证唯一响应且限制进程时间和输出大小。 */
-function request(file: string, cwd: string): Promise<unknown> {
+function request(file: string, cwd: string, capability = 'repository.inspect', input: object = {}): Promise<unknown> {
   return new Promise((resolve, reject) => {
     // 当前目录下的实际子路径或受控启动的子进程。
     const child = execFile(process.execPath, [file], { cwd, timeout: 10_000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
@@ -82,7 +83,7 @@ function request(file: string, cwd: string): Promise<unknown> {
         reject(error)
       }
     })
-    child.stdin!.end(JSON.stringify({ protocol, format: 1, capability: 'repository.inspect', input: {} }))
+    child.stdin!.end(JSON.stringify({ protocol, format: 1, capability, input }))
   })
 }
 
@@ -235,7 +236,7 @@ export async function verifyDelivery(packageRoot: string, platform: keyof typeof
       timeout: 3,
     }])
     // 所有转换后的命令 Skill 均带插件前缀并禁止模型隐式误触发。
-    for (const command of ['compact', 'init', 'migrate', 'prune', 'update']) {
+    for (const command of ['compact', 'init', 'migrate', 'prune', 'update', 'upgrade']) {
       // 当前命令转换后的 Antigravity Skill 正文。
       const skillText = await fs.readFile(path.join(unit, `skills/context-${command}/SKILL.md`), 'utf8')
       // 当前命令转换后的 Antigravity Skill front matter。
@@ -276,6 +277,59 @@ export async function verifyDelivery(packageRoot: string, platform: keyof typeof
     status: 'success',
     data: { context: { state: 'absent', sourceState: 'unchecked' }, meta: { state: 'absent', layout: 'absent' } },
   })
+  // 全部交付单元均实际执行统一能力协商和只读结构检查。
+  assert.deepEqual(await request(main, businessRoot, 'repository.inspect', { capabilityVersion: 2 }), {
+    protocol,
+    format: 1,
+    capability: 'repository.inspect',
+    status: 'success',
+    data: {
+      capabilities: { sections: 1, upgradePreview: 1, knowledgeInspect: 1, templates: 1, recommendedSpec: 2, authoring: [2], pluginVersion: pkg.version },
+      context: { state: 'absent', sourceState: 'unchecked' },
+      meta: { state: 'absent', layout: 'absent' },
+    },
+  })
+  // 空仓库也必须能在 Init 前按类型读取模板。
+  assert.partialDeepStrictEqual(await request(main, businessRoot, 'knowledge.inspect', { mode: 'template', kind: 'guide' }), {
+    status: 'success',
+    data: { kind: 'guide', spec: 2, pathPattern: 'context/<domain>/manual/<name>.md' },
+  })
+  // 独享子目录，不能改动宿主验收正在使用的根。
+  const sample = await fs.mkdtemp(path.join(businessRoot, 'check-'))
+  try {
+    await fs.mkdir(path.join(sample, 'context/.meta'), { recursive: true })
+    await fs.mkdir(path.join(sample, 'context/demo'))
+    await fs.writeFile(path.join(sample, 'context/.meta/manifest.json'), '{\n  "format": 1\n}\n')
+    await fs.writeFile(path.join(sample, 'context/demo/domain.md'), [
+      '---',
+      'schema: plugydown.context.document/v1',
+      'id: demo',
+      'domain: demo',
+      'description: Development',
+      'kind: domain',
+      '---',
+      '# Development',
+      'Check library changes here.',
+      '',
+      '<a id="ctx-scope"></a>',
+      '## Scope',
+      'Library checks only.',
+      '',
+      '<a id="ctx-tasks"></a>',
+      '## Tasks',
+      '[Check](#ctx-repo-guide)',
+      '',
+      '<a id="ctx-repo-guide"></a>',
+      '## Check',
+      'Verify invalid inputs are rejected.',
+      '',
+    ].join('\n'))
+    const result = await request(main, sample, 'knowledge.inspect', { mode: 'check', scope: { kind: 'repository' } })
+    assert.partialDeepStrictEqual(result, { status: 'success', data: { summary: { repositoryStatus: 'current', documents: 1 } } })
+  }
+  finally {
+    await fs.rm(sample, { recursive: true, force: true })
+  }
   return { main: await fs.readFile(main), license }
 }
 

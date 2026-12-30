@@ -210,7 +210,10 @@ describe('compact transaction', () => {
     const failed = await transactionCall(root, 'validate', { runId: run.runId })
     expect(failed.data!.outcome).toBe('candidate_edit_required')
     expect((await readConfirmationStore(root, 1)).count).toBe(25)
+    // 清理依据失效时锁仍归原运行所有，显式安全放弃后才可另做计划。
+    expect((await call(root, 'repository.inspect', {})).data?.activeRun).toMatchObject({ runId: run.runId, command: 'compact' })
     expect((await transactionCall(root, 'resume', { runId: run.runId, disposition: 'abandon' })).data!.outcome).toBe('abandoned')
+    expect((await call(root, 'repository.inspect', {})).data?.activeRun).toBeUndefined()
   })
 
   it('refuses a stale source approval and concurrent writers', async () => {

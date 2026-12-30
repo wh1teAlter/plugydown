@@ -58,9 +58,14 @@ describe('upgrade review and compatibility', () => {
     const legacy = await call(root, 'frontier.query', { depth: 3, selectors: { documentIds: [guide.id] } })
     expect(Object.keys(legacy.data!).sort()).toEqual(['contextFingerprint', 'items'])
     expect(Object.keys((legacy.data?.items as JsonObject[])[0]!).sort()).toEqual(['body', 'code', 'description', 'domain', 'id', 'kind', 'path', 'reasons', 'relations'])
-    // 独立探测才返回扩展能力。
+    // 旧版封闭 Schema 只接受两个字段，新增能力须用另一种独立探测。
     const negotiated = await call(root, 'repository.inspect', { capabilities: true })
-    expect(negotiated.data).toEqual({ ...plain.data, capabilities: { sections: 1, upgradePreview: 1 } })
+    expect(negotiated.data).toEqual({
+      ...plain.data,
+      capabilities: { sections: 1, upgradePreview: 1 },
+    })
+    for (const input of [{ capabilityVersion: 1 }, { capabilityVersion: 2, capabilities: true }, { capabilityVersion: 2, migration: true }])
+      expect((await call(root, 'repository.inspect', input)).status).toBe('failed')
     // 分发物的实际客户端入口。
     const modulePath = '../../public/integrations/sections.mjs'
     const { discover, outlineOrFrontier } = await import(modulePath)
@@ -152,6 +157,31 @@ describe('upgrade review and compatibility', () => {
       expect((await call(root, 'upgrade.preview', { scope, externalPaths: [file] })).status).toBe('failed')
   })
 
+  it('reports missing external Context targets in repository scope only', async () => {
+    const root = await ready()
+    await fs.writeFile(path.join(root, 'AGENTS.md'), '[retired](./context/old/manual/gone.md#old)\n[other](missing.md)')
+    const result = await call(root, 'upgrade.preview', { externalPaths, scope: { kind: 'repository' } })
+    expect(result.data?.summary).toMatchObject({ errors: 1 })
+    expect(result.data?.items).toContainEqual(expect.objectContaining({ direction: 'incoming', path: 'AGENTS.md', reason: 'TARGET_MISSING' }))
+    expect((await call(root, 'upgrade.preview', plan)).data?.summary).toMatchObject({ errors: 0 })
+  })
+
+  it.each([
+    ['CR', '# 例外\r允许\r', '# 例外\r拒绝\r'],
+    ['mixed', '# 例外\r允许\nMore', '# 例外\r拒绝\nMore'],
+    ['inline destination', '# [Rules](https://a.example)\nOK', '# [Rules](https://b.example)\nOK'],
+    ['Setext', '规则\n====\n允许', '规则\n====\n拒绝'],
+  ])('requests review when an anchored section changes (%s)', async (_, before, after) => {
+    const root = await ready()
+    // 保留合法的 YAML 头，正文按原始换行写入。
+    const prefix = documentSource(guide).split('# Rules')[0]!
+    await fs.writeFile(path.join(root, 'context', guide.relativePath), prefix + before)
+    const { input, target } = await staged(root)
+    await fs.writeFile(target, prefix + after)
+    const result = await call(root, 'upgrade.preview', input)
+    expect(result.data?.items).toContainEqual(expect.objectContaining({ action: 'review', problems: expect.arrayContaining(['MAPPING_REQUIRED']) }))
+  })
+
   it('blocks unresolved mappings, conflicts, duplicate anchors and unauthorized candidate changes at review', async () => {
     // 受锁保护的临时候选。
     const root = await ready()
@@ -161,6 +191,13 @@ describe('upgrade review and compatibility', () => {
     expect((await call(root, 'upgrade.preview', plan)).diagnostics?.[0]?.code).toBe('PREVIEW_ACTIVE_RUN')
     await fs.appendFile(target, '\n[proof](../../../src/retry.ts)\n')
     expect((await call(root, 'upgrade.preview', input)).data?.summary).toMatchObject({ changed: 1, errors: 1 })
+    // 仅调位置/标题层级而正文和公开锚点不变时自动匹配，无需手填样板 decisions。
+    await fs.writeFile(target, documentSource({ ...guide, body: '# Intro\n\nLead.\n\n<a id="old"></a>\n## Rules\nKeep the exception.\n' }))
+    const autoMatched = await call(root, 'upgrade.preview', input)
+    expect(autoMatched.data?.summary).toMatchObject({ changed: 1, errors: 0 })
+    expect(autoMatched.data?.items).toContainEqual(expect.objectContaining({ type: 'mapping', from: 'h1-1', action: 'move', to: ['#old'], reason: 'anchor-preserved', problems: [] }))
+    await fs.writeFile(target, documentSource(guide))
+    await fs.appendFile(target, '\n[proof](../../../src/retry.ts)\n')
     // 含明确去向的复核请求。
     const checked = { ...input, decisions: [mapping] }
     // 核实精确改动数量。

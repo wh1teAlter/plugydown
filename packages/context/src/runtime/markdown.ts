@@ -24,6 +24,8 @@ export interface Section {
   startByte: number
   /** 标题所在行的起始字节。 */
   headingByte: number
+  /** AST 标题结束位置，保留其后的原始换行参与比对。 */
+  headingEndByte: number
   /** 直属内容右端点，不含子节。 */
   directEndByte: number
   /** 子树右端点。 */
@@ -41,6 +43,8 @@ interface Link {
 export interface Markdown {
   bytes: Buffer
   sections: Section[]
+  /** 去掉标题、占位符等节点后，正文块在原始字节中的起点，仅写作检查需要。 */
+  content: number[]
   links: Link[]
   /** 同名地址以 null 标记歧义，绝不任选首个。 */
   targets: Map<string, Section | 'block' | null>
@@ -62,14 +66,35 @@ function register<T>(map: Map<string, T | null>, key: string, target: T): void {
   map.set(key, map.has(key) ? null : target)
 }
 
+/** 逐段判断说明文字，列表、引用和表格的占位内容不得拼成有效答案。 */
+function hasProse(node: Nodes): boolean {
+  if (node.type === 'list' || node.type === 'listItem' || node.type === 'blockquote')
+    return node.children.some(hasProse)
+  if (node.type !== 'paragraph')
+    return false
+  // CommonMark 将整张表解析为段落，单独跳过表头及分隔行。
+  const lines = headingText(node, { includeHtml: false }).trim().split(/\r\n?|\n/)
+  const divider = lines[1] ?? ''
+  const table = lines[0]?.includes('|') && divider.includes('---') && /^[ \t|:-]+$/.test(divider)
+  for (const line of table ? lines.slice(2) : lines) {
+    for (const cell of line.split('|')) {
+      const value = cell.trim()
+      if (/[\p{L}\p{N}]/u.test(value) && !/^(?:todo|tbd|待补充|暂无)[.。…]*$/i.test(value))
+        return true
+    }
+  }
+  return false
+}
+
 /**
  * 从单篇原文派生标题、独占行空锚点与 CommonMark 链接。
  * @param raw - 未规范化的正文。
+ * @param inspectContent - 是否为规范检查投影实质内容。
  * @returns 仅包含当前输入的字节视图。
  * @throws 解析器不能处理输入时报告 MARKDOWN_PARSE_FAILED。
  * @remarks 目录、读取、引用及升级盘点阶段按需调用。
  */
-export function parseMarkdown(raw: string): Markdown {
+export function parseMarkdown(raw: string, inspectContent = false): Markdown {
   // 显式剥离一次 BOM，补回解析器未计入的字节。
   const source = raw.replace(/^\uFEFF/, '')
   // 正文 BOM 占用的 UTF-8 字节数。
@@ -174,6 +199,7 @@ export function parseMarkdown(raw: string): Markdown {
       anchors: names,
       startByte,
       headingByte: offsets[lines[firstTitle]!]!,
+      headingEndByte: offsets[node.position!.end.offset!]!,
       endByte: size,
       directEndByte: size,
       children: [],
@@ -193,7 +219,7 @@ export function parseMarkdown(raw: string): Markdown {
   // 首个标题前的实质内容独立形成前言。
   const first = sections[0]?.startByte ?? size
   if (!sections.length || bytes.subarray(0, first).toString().trim()) {
-    sections.unshift({ sectionId: 'preamble', title: '', level: 0, anchors: [], blocks: [], children: [], startByte: 0, headingByte: 0, directEndByte: first, endByte: first })
+    sections.unshift({ sectionId: 'preamble', title: '', level: 0, anchors: [], blocks: [], children: [], startByte: 0, headingByte: 0, headingEndByte: 0, directEndByte: first, endByte: first })
   }
   else {
     sections[0]!.startByte = 0
@@ -213,7 +239,15 @@ export function parseMarkdown(raw: string): Markdown {
     sections[owner]!.blocks.push({ name, startByte, target })
     register(targets, name, 'block')
   }
-  return { bytes, sections, links, targets, titles }
+  // 只读视图不额外计算正文；代码、HTML 注释和伪表头均不足以充当说明。
+  const content: number[] = []
+  if (inspectContent) {
+    for (const node of tree.children) {
+      if (hasProse(node))
+        content.push(offsets[node.position!.start.offset!]!)
+    }
+  }
+  return { bytes, sections, links, targets, titles, content }
 }
 
 /**
@@ -229,9 +263,10 @@ export class MarkdownIndex {
   /**
    * 建立当前快照的路径映射。
    * @param graph - 已校验的知识图。
+   * @param inspectContent - 写作检查时附带正文起点。
    * @remarks 查询准备阶段，仅初始化内存，不主动抛出业务异常。
    */
-  constructor(graph: KnowledgeGraph) {
+  constructor(graph: KnowledgeGraph, private readonly inspectContent = false) {
     this.paths = new Map([...graph.documents.values()].map(doc => [doc.path, doc]))
   }
 
@@ -246,7 +281,7 @@ export class MarkdownIndex {
     // 同篇多次引用共享解析结果。
     let view = this.cache.get(doc.id)
     if (!view) {
-      view = parseMarkdown(doc.rawBody)
+      view = parseMarkdown(doc.rawBody, this.inspectContent)
       this.cache.set(doc.id, view)
     }
     return view
@@ -287,7 +322,7 @@ export class MarkdownIndex {
       if (!doc) {
         if (!target.startsWith('context/') && (await lstatRepositoryPath(root, target))?.isFile())
           return { ...base, kind: 'file', path: target, ...(fragment ? { fragment } : {}) }
-        return { ...base, kind: 'unresolved', reason: 'TARGET_MISSING' }
+        return { ...base, kind: 'unresolved', reason: 'TARGET_MISSING', ...(target.startsWith('context/') && { path: target }) }
       }
       // 跨篇定位只携带身份，不拉取目标正文。
       const identity = { ...base, targetDocumentId: doc.id }

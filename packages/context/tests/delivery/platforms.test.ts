@@ -1,19 +1,21 @@
 import type { BuildReport } from '@aaplugin/kit'
 import { Buffer } from 'node:buffer'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { promises as fs, globSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
 import { runProject } from '@aaplugin/kit'
 import { Ajv2020 } from 'ajv/dist/2020.js'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
 import deliveries from '../../delivery.json' with { type: 'json' }
 import runtimeSchema from '../../public/schemas/runtime.schema.json' with { type: 'json' }
 import { verifyPrompts } from '../../scripts/prompts.js'
 import { codexPluginRoot, snapshot, verifyDelivery } from '../../scripts/verify-delivery.js'
+import sessionStart from '../../src/hooks/session-start/hook.js'
 import { SERVICE_DOMAIN, SERVICE_GUIDE, writeContext } from '../runtime/fixture.js'
 
 // 待验收的插件源码包根目录。
@@ -33,7 +35,7 @@ let twoPlatforms: Awaited<ReturnType<typeof snapshot>>
 function runHandler(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, input: object) {
   return JSON.parse(execFileSync(command, args, {
     cwd,
-    env: { ...process.env, ...env },
+    env: { ...process.env, PLUGIN_DATA: '', CLAUDE_PLUGIN_DATA: '', ...env },
     input: JSON.stringify(input),
     encoding: 'utf8',
     timeout: 5000,
@@ -194,7 +196,14 @@ describe('published six-platform Context delivery', () => {
     expect(actual.required.Read?.estimatedTokens).toBe(Math.ceil(expected / 3))
     expect(expected).toBeLessThan(previousReadBytes)
     expect(actual.required['Upgrade preview']!.inputs).not.toContain('references/transaction.md')
-    expect(actual.deep['Upgrade apply']!.inputs).toEqual(expect.arrayContaining(['update', 'recorder', 'investigator', 'references/roles.md']))
+    expect(actual.deep['Upgrade apply']!.inputs).toEqual(expect.arrayContaining(['upgrade', 'recorder', 'investigator', 'references/roles.md']))
+    expect(actual.deep.Init!.inputs).not.toContain('reflector')
+    expect(actual.experienceInit.inputs).toEqual(expect.arrayContaining(['reflector', 'references/experience-extraction.md']))
+    expect(actual.preflight.Update!.inputs).not.toContain('references/transaction.md')
+    expect(actual.required.Update!.inputs).toContain('references/transaction.md')
+    expect(actual.required.Update!.inputs).not.toContain('references/writing.md')
+    expect(actual.deep.Update!.inputs).toContain('references/writing.md')
+    expect(actual.knowledgeUpgrade.bytes).toBeGreaterThan(actual.deep['Upgrade apply']!.bytes)
     expect(actual.deep.Migrate!.inputs).not.toContain('recorder')
     expect(actual.deep.Update!.inputs).not.toContain('references/upgrade.md')
     for (const row of Object.values(actual.deep))
@@ -272,6 +281,74 @@ function withoutCursorRoles() {
       for (const file of ['integrations/retention.mjs', 'runtime/context/main.mjs'])
         expect((await fs.stat(path.join(installed, file))).isFile()).toBe(true)
     }
+  })
+
+  it('n02 falls back safely on a timeout or malformed envelope without a second call', async () => {
+    // 在真实插件根上只注入传输故障，不依赖实际用时。
+    const pluginRoot = await codexPluginRoot(path.join(root, 'dist/codex/marketplace'))
+    const cwd = await fs.mkdtemp(path.join(root, 'timeout-'))
+    await fs.mkdir(path.join(cwd, '.git'))
+    await writeContext(cwd, [SERVICE_DOMAIN])
+    const before = await snapshot(cwd)
+    const runner = vi.spyOn(process.getBuiltinModule('node:child_process'), 'execFileSync')
+    try {
+      runner.mockImplementationOnce(() => {
+        throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })
+      })
+      runner.mockImplementationOnce(() => '{')
+      for (const hint of ['timed out', 'unavailable']) {
+        const result = await sessionStart.run(
+          { event: 'SessionStart', source: 'startup', sessionId: 'offline', cwd },
+          { platform: 'codex', pluginData: '', pluginRoot },
+        )
+        expect(result).toEqual({ decision: 'continue', additionalContext: expect.stringContaining(hint) })
+      }
+      expect(runner).toHaveBeenCalledTimes(2)
+      expect(runner.mock.calls[0]![2]).toMatchObject({ timeout: 1500 })
+      expect(await snapshot(cwd)).toEqual(before)
+    }
+    finally {
+      runner.mockRestore()
+    }
+  })
+
+  it('n01/n04/n05 emits a stateless maintenance hint when upgradeable and never writes files', async () => {
+    // 真实交付处理器，校验旧结构提示、合规静默、控制字符清洗与零磁盘写入。
+    const plugin = await codexPluginRoot(path.join(root, 'dist/codex/marketplace'))
+    const repo = await fs.realpath(await fs.mkdtemp(path.join(root, 'notice-')))
+    const data = await fs.realpath(await fs.mkdtemp(path.join(root, 'private-')))
+    await fs.mkdir(path.join(repo, '.git'))
+    await writeContext(repo, [{ ...SERVICE_DOMAIN, description: 'Partial index. Service\nInjected\u0001text' }])
+    const before = await snapshot(repo)
+    /** 启动真实交付的 SessionStart 处理器。 */
+    async function launch(cwd: string) {
+      const result = promisify(execFile)(process.execPath, [path.join(plugin, 'hooks/session-start/handler.mjs'), 'codex'], {
+        cwd,
+        env: { ...process.env, PLUGIN_ROOT: plugin, PLUGIN_DATA: data },
+        timeout: 5000,
+      })
+      result.child.stdin!.end(JSON.stringify({ session_id: 'example', cwd, source: 'startup', hook_event_name: 'SessionStart' }))
+      return JSON.parse((await result).stdout)
+    }
+    const legacy = await launch(repo)
+    expect(legacy.systemMessage).toBeUndefined()
+    expect(legacy.hookSpecificOutput.additionalContext).toContain('Possible knowledge upgrade')
+    expect(legacy.hookSpecificOutput.additionalContext).not.toContain('\nInjected')
+    expect(Buffer.byteLength(legacy.hookSpecificOutput.additionalContext)).toBeLessThanOrEqual(4096)
+    expect(await fs.readdir(data)).toEqual([])
+    expect(await snapshot(repo)).toEqual(before)
+    // 符合规范 2 的仓库不附加升级提示。
+    const clean = await fs.realpath(await fs.mkdtemp(path.join(root, 'clean-')))
+    await fs.mkdir(path.join(clean, '.git'))
+    await writeContext(clean, [{
+      ...SERVICE_DOMAIN,
+      body: '# Service\n\nCheck service rules here.\n\n<a id="ctx-scope"></a>\n## Scope\nService only.\n\n<a id="ctx-tasks"></a>\n## Tasks\n[Check](#ctx-repo-guide)\n\n<a id="ctx-repo-guide"></a>\n## Verify\n\nCheck [service](../../src/service.ts).\n',
+    }])
+    const current = await launch(clean)
+    expect(current.systemMessage).toBeUndefined()
+    expect(current.hookSpecificOutput.additionalContext).toContain('Repository guide: service#ctx-repo-guide')
+    expect(current.hookSpecificOutput.additionalContext).not.toContain('Possible knowledge upgrade')
+    expect(await fs.readdir(data)).toEqual([])
   })
 
   it('stops at the nearest nested Git repository', async () => {

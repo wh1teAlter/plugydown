@@ -57,7 +57,7 @@ const ROLE_METADATA: readonly RoleMetadata[] = Object.freeze([
   }),
   Object.freeze({
     id: 'reflector',
-    description: 'Capture recurring engineering feedback as reusable temporary evidence.',
+    description: 'Evaluate reusable engineering lessons and counterexamples. Record temporary feedback only with explicit authorization.',
     model: 'inherit',
     tools: Object.freeze(['Read', 'Glob', 'Grep', 'Write']),
   }),
