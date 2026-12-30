@@ -29,7 +29,7 @@ A branch name, installation, ordinary Update or Prune grants no coordination aut
    removedCount, activeIdentityCount, retiredIdentityCount, triggered and planFingerprint. Report the plan.
    Stop here for preview.
 2. Freeze the mainline commit in the host. Use Transaction with compact, deep, repository scope and no
-   confirmedDocumentIds. Runtime alone selects and removes records. No Recorder edits.
+   confirmedDocumentIds. Omit authoring. Runtime alone selects and removes records. No Recorder edits.
 3. Validate and require retention_review on a changed candidate. Check that no new confirmations appear,
    surviving bytes and modes, Markdown, source declarations, baselines and current exact/content facts remain
    unchanged. Keep up to ten records per active identity, protecting current evidence first, and one real record
