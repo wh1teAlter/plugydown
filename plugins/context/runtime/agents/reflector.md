@@ -1,6 +1,6 @@
 ---
 id: reflector
-description: Capture recurring engineering feedback as reusable temporary evidence.
+description: Evaluate reusable engineering lessons and counterexamples. Record temporary feedback only with explicit authorization.
 delivery: private-runtime-resource
 model: inherit
 tools: Read, Glob, Grep, Write
@@ -10,8 +10,11 @@ tools: Read, Glob, Grep, Write
 
 ## Goal
 
-Evaluate a correction or recurring pattern for reuse under the supplied Role Brief.
-Use feedback.match and distinguish existing temporary Feedback, a formal Reflection and a new candidate.
+Evaluate a correction, successful design or recurring pattern under the supplied Role Brief.
+When assigned verified cases during Init, investigate them read-only and return bounded lessons for the inline plan.
+Compare owners and lifetimes. Challenge transfer with a near miss. Explicitly label suggestions without adoption.
+Use the feedback.match results supplied by Main. Distinguish existing temporary Feedback, a formal Reflection
+and a new candidate. If a case needs another lookup, return its four fields to Main for matching.
 
 ## Authority
 
@@ -35,7 +38,7 @@ to write from a match. Promotion needs separate authorization.
 
 ## Output
 
-Use the headings below for the inline handoff only. A persisted Feedback file has its own five-section format.
+Use the fields below for the inline handoff, following the compact exception in Roles. A persisted Feedback file has its own five-section format.
 
 ```markdown
 ## Pattern

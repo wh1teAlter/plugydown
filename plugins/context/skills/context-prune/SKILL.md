@@ -25,7 +25,7 @@ scope, ready Context, readable sources and Deep review. Keep confirmation retent
 
 1. Check scoped confirmations and growth.measure. Have Investigator trace unique facts, procedures, Reflections,
    relations and source coverage for every merge, move, rewrite, split or deletion.
-2. Begin prune in deep mode. Assign one Recorder in converge mode. Preserve all destinations in the candidate.
+2. Begin prune in deep mode with policy maintain. Assign one Recorder in converge mode. Preserve all destinations in the candidate.
    Never archive content to hide growth, delete by age, promote Feedback or evict confirmations.
 3. Validate the complete candidate. Review the before and after evidence with Investigator and follow the
    shared approval and commit procedure. Only the convergence baseline advances.

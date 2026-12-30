@@ -1,5 +1,5 @@
 interface:
   display_name: context-update
-  short_description: Update authorized Context knowledge or preview and apply an in-place architecture upgrade.
+  short_description: Synchronize authorized Context knowledge and promote selected feedback.
 policy:
   allow_implicit_invocation: false

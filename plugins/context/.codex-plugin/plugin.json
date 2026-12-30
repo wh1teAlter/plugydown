@@ -14,8 +14,8 @@
     "category": "Developer Tools",
     "defaultPrompt": [
       "Use Plugydown Context to find the rules, exceptions and evidence for my task. Report gaps without editing.",
-      "Initialize Plugydown Context from verified sources and tests. Preserve existing rules and show a task route.",
-      "Preview a Context architecture upgrade. Map affected sections, callers and conflicts without writing."
+      "Initialize Plugydown Context from verified sources and tests. Plan the development guide, lessons and task routes first. Preserve existing rules.",
+      "Preview a Context knowledge upgrade. Separate structural gaps, reusable lessons and changes needing approval, without writing."
     ],
     "developerName": "wh1teAlter",
     "displayName": "Plugydown Context",
@@ -32,5 +32,5 @@
   "name": "context",
   "repository": "https://github.com/wh1teAlter/plugydown",
   "skills": "./skills/",
-  "version": "0.11.0"
+  "version": "0.12.0"
 }

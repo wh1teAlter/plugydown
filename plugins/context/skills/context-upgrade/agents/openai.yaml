@@ -1,0 +1,5 @@
+interface:
+  display_name: context-upgrade
+  short_description: Preview knowledge improvements or apply a reviewed selection through Deep Update.
+policy:
+  allow_implicit_invocation: false
