@@ -7,8 +7,8 @@ name: context-migrate
 
 ## Goal
 
-Convert a legacy root context/meta.json into immutable historical confirmations. Handle content reorganization
-later through a separate Update.
+Convert a legacy root context/meta.json into immutable historical confirmations. After conversion inspect
+again. Use a separate Upgrade preview for knowledge reorganization, or Update for normal maintenance.
 
 ## Preconditions
 
@@ -31,7 +31,7 @@ Runtime. Never relabel locks or fabricate deleted sources.
 1. After ordinary inspection send repository.inspect with migration=true and collect every page. Report eligibility,
    counts, decisions and planFingerprint. A content fingerprint mismatch alone may still qualify.
 2. Stop after preview unless authorized for conversion. Require a chosen strategy, no active Git operation
-   and no unmerged paths. Use Transaction with migrate, deep, repository scope and migrationStrategy.
+   and no unmerged paths. Use Transaction with migrate, deep, repository scope and migrationStrategy. Omit authoring.
    Historical conversion does not require current sources unless listed explicitly in evidencePaths.
 3. On migration_staged validate without Recorder edits. Have Investigator verify exact Markdown paths, bytes,
    modes, imported and skipped tuples, preserved baselines and removal of the old entry only in the candidate.

@@ -9,6 +9,9 @@ No command includes permission to stage Git changes, commit to Git, publish or c
 
 ## Git evidence
 
+Require a real Git HEAD even for Init. If the checkout has no commit, stop at the read-only plan.
+Do not invent a revision or create a commit. A repository without reusable cases can still have a valid HEAD.
+
 The host collects raw files into a new, exclusively owned `.scratch/evidence/<lowercase-kebab-id>/` leaf.
 Runtime never runs Git. Check for a merge, rebase, cherry-pick, revert or bisect. Record the actual state.
 
@@ -28,8 +31,10 @@ coverage to supplied working-tree and index facts. Confirmation matching works i
 
 1. Perform the command-specific evidence review. Send capability `transaction` with top-level action `begin`.
    Include command, mode (light or deep), dryRun, scope, gitEvidencePath and evidencePaths. The last array is
-   required and may be empty. Include additional evidence to freeze it for this run. Only the Document's
-   code.paths drive future source matching. Scope, evidence and mode are fixed at begin.
+   required and may be empty. Apply the policy in [Quality](knowledge-quality.md) to Init, Update, Upgrade apply
+   and Prune, including dry runs. Never attach authoring to Migrate or Compact. Reuse the frozen policy during
+   recovery. Freeze extra evidence now. Only code.paths drive future source matching. Scope, evidence and mode
+   are fixed at begin.
 2. Verify the returned runId and candidatePath. For semantic edits assign exactly one Recorder via
    [Roles](roles.md). Restrict edits to authorized Markdown inside that complete candidate. Never edit .meta.
    For Migrate and Compact leave the candidate to Runtime. Preserve all historical records in ordinary workflows.
@@ -62,7 +67,7 @@ evidence leaf and the reviewed ID. Omit confirmedDocumentIds in an architecture 
 
 ```json
 {"protocol":"plugydown.context.runtime","format":1,"capability":"transaction","action":"begin","input":{
-  "command":"update","mode":"deep","dryRun":false,"scope":{"kind":"documents","ids":["domain.guide"]},
+  "command":"update","mode":"deep","dryRun":false,"authoring":{"policy":"maintain"},"scope":{"kind":"documents","ids":["domain.guide"]},
   "gitEvidencePath":".scratch/evidence/context-update","evidencePaths":[],"confirmedDocumentIds":["domain.guide"]
 }}
 ```
