@@ -1,5 +1,0 @@
-interface:
-  display_name: context-migrate
-  short_description: Preview or explicitly convert a legacy Context ledger while preserving the original Markdown.
-policy:
-  allow_implicit_invocation: false

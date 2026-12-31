@@ -1,0 +1,5 @@
+interface:
+  display_name: context-reinit
+  short_description: Preview a full Context rebuild. Replace an existing tree only after explicit approval of the reviewed plan.
+policy:
+  allow_implicit_invocation: false

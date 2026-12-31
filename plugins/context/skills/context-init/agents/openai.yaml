@@ -1,5 +1,5 @@
 interface:
   display_name: context-init
-  short_description: Initialize Plugydown Context from verified repository evidence in an absent repository.
+  short_description: Initialize absent Context from verified repository evidence.
 policy:
   allow_implicit_invocation: false

@@ -1,5 +1,5 @@
 interface:
   display_name: context-prune
-  short_description: Converge authorized Context knowledge while preserving unique facts and source coverage.
+  short_description: Merge duplicate knowledge or retire claims replaced by verified code.
 policy:
   allow_implicit_invocation: false

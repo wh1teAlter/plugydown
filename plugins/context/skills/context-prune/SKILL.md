@@ -1,5 +1,5 @@
 ---
-description: Converge authorized Context knowledge while preserving unique facts and source coverage.
+description: Merge duplicate knowledge or retire claims replaced by verified code.
 name: context-prune
 ---
 # Prune Plugydown Context
@@ -10,29 +10,33 @@ Consolidate verified duplication without losing decisions, exceptions, evidence 
 
 ## Preconditions
 
-Load the Context Operating Skill. Use **Prune preview** for analysis only. Use **Prune** only with explicit
-scope, ready Context, readable sources and Deep review. Keep confirmation retention separate.
+Load the Context Operating Skill. **Prune preview** is read-only. **Prune** needs explicit scope, ready Context, complete sources and Deep review. Keep retention separate.
 
 ## Decision Table
 
 | Observation | Action |
 |---|---|
-| Preview, growth hints or suspected similarity | Report possible changes under Audit. Stop before staging |
-| Missing evidence, unique facts without a destination or unresolved ownership | Preserve originals and report incomplete coverage |
-| Verified convergence within scope | Follow Writing and Transaction. Preserve every covered source path |
+| Preview or similarity alone | Follow Audit. Stop before staging |
+| Missing evidence, destination or owner | Preserve originals. Report gaps |
+| Unique facts remain | Retain them and their source coverage in authorized survivors |
+| Rule needs automation | Keep it. Main or a developer implements and verifies under separate engineering authority, then reassesses fresh sources |
+| Code fully replaces prose | Review the actual implementation and results under Quality. Release only paths leaving all Document coverage |
 
 ## Procedure
 
-1. Check scoped confirmations and growth.measure. Have Investigator trace unique facts, procedures, Reflections,
-   relations and source coverage for every merge, move, rewrite, split or deletion.
-2. Begin prune in deep mode with policy maintain. Assign one Recorder in converge mode. Preserve all destinations in the candidate.
-   Never archive content to hide growth, delete by age, promote Feedback or evict confirmations.
-3. Validate the complete candidate. Review the before and after evidence with Investigator and follow the
-   shared approval and commit procedure. Only the convergence baseline advances.
+1. Require graph.validate success. Page growth.measure, knowledge.inspect and scoped confirmation.check. Have Investigator follow Audit's claim inventory.
+   Review Reflections, callers and task routes. Keep each surviving claim's real `code.paths`. Never pad unrelated bindings.
+2. For releases only, probe repository.inspect with `{"capabilityVersion":3}` alone. Require codeRetirements 1 and unchanged state and fingerprint.
+   Stop on missing support. At begin give `codeRetirements` entries with original documentId, exact releasedPaths and replacementPaths.
+   Set basis to restatement for direct facts or enforced with exact verificationPaths for tested safeguards.
+   Include every former owner. `evidencePaths` alone never excuses `PRUNE_COVERAGE_LOST`. For an unused or incomplete plan, replan before a fresh begin.
+3. Begin Deep Prune with policy maintain. Assign one converge Recorder with Writing. Never hide growth, promote Feedback or evict confirmations.
+4. Run task replay before validate under Transaction. At ready_for_review Investigator checks the diff, destinations, tests and remaining exceptions before Main approves and commits.
+   Only the convergence baseline advances.
 
 ## Output
 
-List changes, survival locations, before and after metrics, source coverage, exceptions and residual risks.
+Report owners, code destinations, checks, metrics before and after, released paths no longer tracked, pending work and risks.
 
 ## Completion criteria
 

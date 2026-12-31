@@ -1,7 +1,7 @@
 # Central confirmation retention
 
 Context 0.9 keeps the 0.8 on-disk format, canonical four-field JSON and key algorithms. Existing clients can read and
-append records without a migration. Only the maintenance worker needs the new Runtime. Ordinary Update and Prune do
+append format 1 records directly. Only the maintenance worker needs the new Runtime. Update, Reinit and Prune do
 not delete historical records.
 
 The repository must have one maintenance producer. Independent cleanup in development branches can create Git
