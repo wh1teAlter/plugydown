@@ -2,9 +2,8 @@
 
 ## Scope
 
-For a read-only audit, answer the question, list inspected Documents and give evidence, conflicts and gaps.
-Never write files, collect a new Git evidence leaf or confirm an input. Check relevant sources and tests directly.
-Cover only the requested repository, domains, Documents or source paths.
+For read-only audits inspect requested evidence, source and tests. Report inspected Documents, conflicts and gaps.
+Stay in scope. Read-only work forbids file writes, new Git evidence and confirmations.
 
 | Scope | Example |
 |---|---|
@@ -13,30 +12,36 @@ Cover only the requested repository, domains, Documents or source paths.
 | Documents | `{"kind":"documents","ids":["lib.guide"]}` |
 | Source paths | `{"kind":"paths","paths":["src/file.ts"]}` |
 
-Use unique nonempty IDs. Source patterns follow the restricted grammar in schemas/document.schema.json.
-A scope selects evidence. It never proves that every selected Document was reviewed.
+Use unique nonempty IDs and schemas/document.schema.json source patterns. Selection alone proves no review.
 
 ## Decision Table
 
 | Question | Operation | Interpretation |
 |---|---|---|
-| Are structure, records and declared sources valid? | `graph.validate` with empty input and no pagination | Structural success alone permits no semantic claim |
-| Which inputs changed? | `confirmation.check` with scope and explain=true | Inspect every required page on one snapshot |
-| Which domains or sources are affected? | `delta.compute` with scope and an existing gitEvidencePath | Separate confirmationMismatches, changedPaths, sourceAffected and outOfScopeAffected. requiredContext is reading context only |
-| Is content duplicated, fragmented, concentrated or orphaned? | `growth.measure` with empty input | Treat results as leads. Trace unique decisions and counterexamples before recommending Prune |
-| How far has this repository adopted the writing specification? | Follow [Quality](knowledge-quality.md) under Status | Report structural gaps separately from source confirmations |
-| Are public addresses safe? | Use the Upgrade preview route and [Upgrade](upgrade.md) for a requested link or structural audit | Check every relevant page and the actual meaning of each destination |
+| Structure, records, sources | `graph.validate`, empty input, no pagination | Structural validity only |
+| Changed inputs | `confirmation.check` with scope and explain=true | Read all required pages on one snapshot |
+| Impact | `delta.compute` with scope and existing gitEvidencePath | Separate confirmationMismatches, changedPaths, sourceAffected and outOfScopeAffected. requiredContext expands reading only |
+| Growth | `growth.measure`, empty input | Page all leads. Check unique decisions and counterexamples |
+| Adoption | Status via [Quality](knowledge-quality.md) | Report structure separately from confirmations |
+| Public addresses | [Upgrade](upgrade.md) preview | Check relevant pages and destination meaning |
 
-With no Git comparison, historyCoverage=not_provided. Report the limits of the supplied evidence.
-For Prune preview, show each suspected overlap, unique facts, proposed surviving destination, source coverage
-and unresolved risks. Stop before staging. Age, length or similarity never establishes redundancy.
+Without a Git comparison report historyCoverage=not_provided and evidence limits.
+
+## Claim inventory
+
+For content audits and Prune preview apply [Quality](knowledge-quality.md) to every in-scope claim, including unique text.
+Report inline, one row per claim. Include location, class, evidence (file and symbol or check), action and blocker.
+Group by retire, keep pending enforcement, link to owner, or preserve. Apply task replay to proposed cuts. Identify unexamined scope and unexecuted checks.
+
+For Prune preview page `knowledge.inspect` (check) and growth.measure. Treat `AUTHORING_REVIEW_*`, size and similarity as leads only.
+Trace callers, exceptions, before bytes and resolved sources. Separate paths still needed by survivors from proposed releases with code destinations.
+Stop before staging. A proposed fix grants no authority to edit code or delete prose.
 
 ## Confirmation facts and CI
 
-The format entry is `context/.meta/manifest.json`. Each record under `.meta/confirmations/<document-id>/<key>.json`
-binds documentId, frontMatterFingerprint, bodyFingerprint and sourceFingerprint together with the format in its key.
-After a rebase or merge, resolve actual conflicts and check complete tuples. Never combine hashes across records
-or treat conflict resolution as review. Ordinary Git retains the records without a driver, hook or repair step.
+Each record under `context/.meta/confirmations/<document-id>/<key>.json` contains documentId, frontMatterFingerprint, bodyFingerprint and sourceFingerprint.
+Its key also binds the format from `context/.meta/manifest.json`. After a merge or rebase resolve conflicts and check whole tuples.
+Never splice hashes or treat resolution as review. No Git driver, hook or repair required.
 
 | State | Meaning and action |
 |---|---|
