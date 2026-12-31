@@ -17,6 +17,32 @@
       "maxLength": 1024,
       "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!(?:\\.git|\\.scratch|context)(?:/|$))(?!.*(?:^|/)(?:\\.{1,2}|node_modules)(?:/|$))(?!.*[~$?\\[\\]{}!\\u0000-\\u001f\\u007f])(?!.*%[A-Za-z_]\\w*%)(?![^/]*\\*)(?!.*(?:^|/)(?!\\*\\*(?:/|$))[^/]*\\*\\*[^/]*(?:/|$))(?!.*(?:^|/)\\*\\*(?:/.*)?/(?:\\*\\*)(?:/|$))[^/]+(?:/[^/]+)*$"
     },
+    "retirementFiles": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10000,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/sourcePattern",
+        "type": "string",
+        "pattern": "^[^*]+$"
+      }
+    },
+    "codeRetirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["documentId", "basis", "releasedPaths", "replacementPaths"],
+      "properties": {
+        "documentId": { "$ref": "#/$defs/documentId" },
+        "basis": { "enum": ["restatement", "enforced"] },
+        "releasedPaths": { "$ref": "#/$defs/retirementFiles" },
+        "replacementPaths": { "$ref": "#/$defs/retirementFiles" },
+        "verificationPaths": { "$ref": "#/$defs/retirementFiles" }
+      },
+      "if": { "properties": { "basis": { "const": "enforced" } } },
+      "then": { "properties": { "verificationPaths": {} }, "required": ["verificationPaths"] },
+      "else": { "properties": { "verificationPaths": false } }
+    },
     "diagnostics": {
       "type": "array",
       "minItems": 1,
@@ -385,25 +411,14 @@
                     "$ref": "#/$defs/documentId"
                   }
                 },
-                "migration": {
+                "reinit": {
                   "const": true
                 },
                 "capabilities": {
                   "const": true
                 },
                 "capabilityVersion": {
-                  "const": 2
-                }
-              },
-              "not": {
-                "required": [
-                  "selectedDocumentIds",
-                  "migration"
-                ],
-                "type": "object",
-                "properties": {
-                  "selectedDocumentIds": {},
-                  "migration": {}
+                  "enum": [2, 3]
                 }
               },
               "dependentSchemas": {
@@ -412,6 +427,10 @@
                   "maxProperties": 1
                 },
                 "capabilityVersion": {
+                  "type": "object",
+                  "maxProperties": 1
+                },
+                "reinit": {
                   "type": "object",
                   "maxProperties": 1
                 }
@@ -916,7 +935,7 @@
                     "init",
                     "update",
                     "prune",
-                    "migrate",
+                    "reinit",
                     "compact"
                   ]
                 },
@@ -1032,11 +1051,14 @@
                   },
                   "minItems": 1
                 },
-                "migrationStrategy": {
-                  "enum": [
-                    "import-trusted",
-                    "reconfirm"
-                  ]
+                "codeRetirements": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 10000,
+                  "items": { "$ref": "#/$defs/codeRetirement" }
+                },
+                "reinitFingerprint": {
+                  "$ref": "#/$defs/sha256"
                 },
                 "authoring": {
                   "type": "object",
@@ -1058,18 +1080,33 @@
                   }
                 }
               },
+              "dependentSchemas": {
+                "codeRetirements": {
+                  "type": "object",
+                  "required": ["authoring"],
+                  "properties": {
+                    "command": { "const": "prune" },
+                    "mode": { "const": "deep" },
+                    "authoring": {
+                      "type": "object",
+                      "properties": { "policy": { "const": "maintain" } }
+                    }
+                  }
+                }
+              },
               "allOf": [
                 {
                   "if": {
                     "properties": {
                       "command": {
-                        "const": "migrate"
+                        "const": "reinit"
                       }
                     }
                   },
                   "then": {
                     "required": [
-                      "migrationStrategy"
+                      "reinitFingerprint",
+                      "authoring"
                     ],
                     "properties": {
                       "mode": {
@@ -1087,7 +1124,8 @@
                           }
                         }
                       },
-                      "migrationStrategy": {}
+                      "reinitFingerprint": {},
+                      "authoring": {}
                     },
                     "not": {
                       "required": [
@@ -1103,11 +1141,11 @@
                   "else": {
                     "not": {
                       "required": [
-                        "migrationStrategy"
+                        "reinitFingerprint"
                       ],
                       "type": "object",
                       "properties": {
-                        "migrationStrategy": {}
+                        "reinitFingerprint": {}
                       }
                     }
                   }
@@ -1201,7 +1239,10 @@
                       {
                         "properties": {
                           "command": {
-                            "const": "init"
+                            "enum": [
+                              "init",
+                              "reinit"
+                            ]
                           },
                           "authoring": {
                             "type": "object",
@@ -2432,7 +2473,7 @@
                         "init",
                         "update",
                         "prune",
-                        "migrate",
+                        "reinit",
                         "compact"
                       ]
                     },
@@ -2459,38 +2500,21 @@
                   "type": "integer",
                   "minimum": 0
                 },
-                "migration": {
+                "reinit": {
                   "type": "object",
                   "additionalProperties": false,
                   "required": [
-                    "eligible",
-                    "strategy",
-                    "documentCount",
-                    "importCount",
                     "planFingerprint",
+                    "documentCount",
                     "items"
                   ],
                   "properties": {
-                    "eligible": {
-                      "type": "boolean"
-                    },
-                    "strategy": {
-                      "enum": [
-                        "import-trusted",
-                        "reconfirm"
-                      ]
+                    "planFingerprint": {
+                      "$ref": "#/$defs/sha256"
                     },
                     "documentCount": {
                       "type": "integer",
-                      "minimum": 0
-                    },
-                    "importCount": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "planFingerprint": {
-                      "type": "string",
-                      "pattern": "^[a-f0-9]{64}$"
+                      "minimum": 1
                     },
                     "items": {
                       "type": "array",
@@ -2499,29 +2523,25 @@
                         "additionalProperties": false,
                         "required": [
                           "documentId",
-                          "disposition",
-                          "reason"
+                          "kind",
+                          "path"
                         ],
                         "properties": {
                           "documentId": {
                             "$ref": "#/$defs/documentId"
                           },
-                          "disposition": {
+                          "kind": {
                             "enum": [
-                              "import",
-                              "skip"
+                              "domain",
+                              "architecture",
+                              "decision",
+                              "guide",
+                              "reference",
+                              "reflection"
                             ]
                           },
-                          "reason": {
-                            "enum": [
-                              "LEGACY_EVIDENCE",
-                              "REVIEW_UNFINISHED",
-                              "RECONFIRM_REQUESTED"
-                            ]
-                          },
-                          "key": {
-                            "type": "string",
-                            "pattern": "^[a-f0-9]{64}$"
+                          "path": {
+                            "type": "string"
                           }
                         }
                       }
@@ -2566,6 +2586,9 @@
                           "const": 1
                         },
                         "knowledgeInspect": {
+                          "const": 1
+                        },
+                        "codeRetirements": {
                           "const": 1
                         },
                         "recommendedSpec": {
@@ -4467,60 +4490,6 @@
                 },
                 "manualRecoveryRequired": {
                   "const": true
-                }
-              }
-            },
-            "diagnostics": {
-              "$ref": "#/$defs/diagnostics"
-            },
-            "format": {
-              "const": 1
-            }
-          }
-        },
-        {
-          "type": "object",
-          "required": [
-            "protocol",
-            "capability",
-            "status",
-            "data",
-            "format"
-          ],
-          "additionalProperties": false,
-          "properties": {
-            "protocol": {
-              "const": "plugydown.context.runtime"
-            },
-            "capability": {
-              "const": "transaction"
-            },
-            "status": {
-              "const": "success"
-            },
-            "data": {
-              "type": "object",
-              "required": [
-                "runId",
-                "outcome",
-                "candidatePath",
-                "nextAction"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "runId": {
-                  "type": "string",
-                  "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
-                },
-                "outcome": {
-                  "const": "migration_staged"
-                },
-                "candidatePath": {
-                  "type": "string",
-                  "pattern": "^\\.scratch/runs/[a-f0-9-]+/candidate/context$"
-                },
-                "nextAction": {
-                  "const": "validate"
                 }
               }
             },

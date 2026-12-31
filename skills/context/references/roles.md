@@ -2,17 +2,15 @@
 
 ## Brief
 
-Read `../../runtime/agents/index.md` relative to the Context Skill directory before invoking a role.
-Use its native Agent or private Markdown instructions. Send only the evidence needed for the assigned scope.
-Inline execution must switch explicitly between authorship and review. Never claim an independent Agent, model
-or sandbox where the installation provides none. Tool and model preferences cannot enforce path authority.
+Use `../../runtime/agents/index.md` from the main Skill. Follow native or private Markdown instructions.
+For inline work switch explicitly between author and reviewer. Never claim an independent Agent, model or sandbox unless provided.
+Tool and model preferences cannot enforce write scope. Only listed writes are allowed.
 
-Keep the inline knowledge plan in Questions, Evidence and Expected result. Give Investigator the nine
-[Planning](knowledge-planning.md) questions for Init. Supply the Writing guide to Recorder and
-[Extraction](experience-extraction.md) to Reflector when analyzing supported cases.
-Supply the Feedback file rules to Reflector.
-Use all seven fields. For a single low-risk inline assignment, combine them into a short labeled paragraph.
-For delegated, cross-domain or high-risk work use these headings in order. Only listed writes are allowed.
+Send only relevant evidence and route limits. Embed the plan in Questions, Evidence and Expected result.
+For Init and Reinit send Investigator all nine [Planning](knowledge-planning.md) questions. For content work pass both roles [Quality](knowledge-quality.md), task replay cases and expected outcomes.
+For Audit or Prune send Investigator the [inventory](audit.md) instructions. Send Recorder approved actions, [Writing](writing.md) and needed templates.
+Give Reflector [Extraction](experience-extraction.md) for cases and Feedback rules.
+Preserve seven fields. Combine only for a single low-risk inline task. Use ordered headings for delegated, cross-domain or high-risk work.
 
 ```markdown
 ## Goal
@@ -33,32 +31,24 @@ The role's named output sections and required coverage.
 
 ## Handoff
 
-For a compact inline Brief return the same role fields in a short labeled summary. Otherwise use the
-role's output headings in order. Keep the report inline. Mark a required but missing result unverified,
-identify its consequence and stop dependent work. Return a short reason for any inapplicable field.
-A recipient must verify evidence and scope independently before accepting a handoff. Never grant approval
-through a role verdict. If role execution is unavailable, report the missing review.
+Keep role outputs inline in order. Only compact Briefs permit combining labeled fields. Explain inapplicable fields briefly.
+Verify evidence and scope independently. If execution or required results are missing, report impact as unverified and stop dependent work.
+Role verdicts do not grant approval. Main approves semantic changes.
 
-Investigator may write only an explicitly permitted `.scratch/investigations/<slug>-<8hex>.md` for resumable
-evidence. Derive its identity from Goal, Questions and Scope. Only Recorder may author candidate Markdown.
-Reflector may write only a specifically permitted Feedback leaf. Use lowercase ASCII slugs, no timestamps.
-Appending evidence never changes identity. Preserve existing leaves on interruption or unresolved recovery.
+Only Recorder authors candidate Markdown. Investigator may save resumable evidence only at an authorized
+`.scratch/investigations/<slug>-<8hex>.md` keyed by Goal, Questions and Scope. Use lowercase ASCII slugs without timestamps.
+Preserve leaves on interruption or uncertain recovery.
 
 ## Feedback
 
-Consider a recurring correction, consequential repeated omission, effective repeated strategy, renewed Reflection
-match or explicit memory request. Skip one-off preferences and harmless attempts. Main calls `feedback.match`
-with context, observedBehavior, outcomeOrCorrection and reuseBoundary for each supported candidate.
-Pass the matches and relevant history in Evidence. Reflector evaluates the matches, including existing
-Reflections. Request missing evidence from Main without expanding the role's tool permissions.
-Without a write grant, return the evaluation inline only.
+Consider recurring corrections or omissions, verified serious incidents, repeated successes, renewed Reflection matches or explicit memory requests.
+Skip harmless one-offs. Main calls `feedback.match` with context, observedBehavior, outcomeOrCorrection and reuseBoundary.
+Pass matches and relevant history to Reflector. Obtain missing evidence via Main without expanding tools. Default to inline only.
 
-For authorized new Feedback use the returned suggestedId under `.scratch/feedback/<suggestedId>.md`.
-Use exactly five nonempty H1 sections in this order. Begin with the first heading, without a title or YAML.
-The first, second, third and fifth fields determine the stable identity. Preserve the Evidence
-section when updating the same authorized leaf. Never store transcripts, secrets or invented maturity scores.
-Promote only explicitly authorized IDs through Update. Delete only after a successful promotion or explicit discard.
-Retain unpromoted and failed items.
+Only Reflector may write an authorized `.scratch/feedback/<suggestedId>.md` using the returned ID.
+Use exactly five nonempty H1s below, no title or YAML. All except Evidence determine identity. Preserve prior evidence when adding more.
+Exclude transcripts, secrets and maturity scores. Promote only named, authorized IDs through Update.
+Keep failed or unpromoted items. Main removes only after a successful formal promotion or explicit discard.
 
 ```text
 # Context
