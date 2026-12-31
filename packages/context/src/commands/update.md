@@ -14,39 +14,33 @@ and both baselines.
 
 ## Preconditions
 
-Load the Context Operating Skill. Use **Update** for normal maintenance. Route specification upgrades to Upgrade.
-Require ready Context. Follow the Skill's state rules first. A format 1 installation needs no layout migration.
+Load the Context Operating Skill. **Update** requires ready Context. Preserve existing structure. Reorganizing old sections needs separate Upgrade review.
 
 ## Decision Table
 
 | Request or finding | Decision |
 |---|---|
-| Explanation, audit or preview only | Use Read, Audit or Upgrade preview. Return findings and stop before transaction.begin |
-| Unclear change or unspecified selection in a previous plan | Show the relevant scope and obtain the missing decision |
-| Ordinary small, understood change with complete mapping and no cross-domain uncertainty | Light Update. Main can review unless uncertainty appears |
-| Large, cross-domain, uncertain or structural change | Deep Update with Investigator review |
-| Accurate after complete source review | Ordinary Update may confirm an authorized existing ID without editing |
-| Missing source or broken evidence | Report the gap. Correct only authorized declarations in ordinary Update. Never invent files or hashes |
-| Feedback promotion | Require explicit IDs, Reflector evidence and Investigator review |
+| Read or proposal | Read, Audit or Upgrade preview. No transaction |
+| Unclear selection | Obtain the missing scope |
+| Small non-structural change, complete mapping, no cross-domain uncertainty | Light. Main may review while certain |
+| Large, cross-domain, uncertain or structural maintenance such as adding documents | Deep with Investigator. Never silently switch to Upgrade |
+| Missing source | Report gaps. Correct only authorized declarations. Never invent files or hashes |
+| Feedback promotion | Explicit IDs, Reflector evidence and Investigator review |
 
 ## Procedure
 
-1. For authorized work follow Audit, Quality and Transaction. Inspect existing gaps in scope. Check scoped confirmation.check and optionally delta.compute
-   with fresh Git evidence. Use requiredContext for reading. Out-of-scope impact never expands authorization.
-2. Classify each relevant Document as accurate, needs edit or not verified. Only actually reviewed accurate
-   IDs may enter confirmedDocumentIds at begin for ordinary Update. Omit the field when empty.
-3. Begin update with policy maintain in the chosen mode. For confirmation alone skip Writing and Recorder.
-   If prose must change, load Writing and assign one synchronize Recorder only the authorized candidate Markdown,
-   routes and citations. For authorized Feedback use promote mode and follow Roles and Extraction. Keep failed or unpromoted Feedback.
-4. Validate the full candidate. Review each new record,
-   including confirmation-only IDs, and follow Transaction through fresh approval, commit and verification.
-
-Use the separate Upgrade workflow to reorganize old sections. Never silently convert Update to Upgrade.
+1. Follow Audit, Quality and Transaction. Run scoped confirmation.check and inspect gaps. Optional delta.compute uses fresh evidence.
+   requiredContext expands reading only. Report outside impact.
+2. Assess each Document as accurate, needs edit or not verified. Apply Quality's task replay before confirming or editing. Classify affected claims.
+   Retire verified restatements in place. Route document, public address or code coverage retirement to authorized Prune.
+   Only fully reviewed, accurate authorized IDs go in confirmedDocumentIds at begin. Omit when empty.
+3. Begin update with policy maintain. For confirmations alone skip Writing and Recorder.
+   For edits assign one synchronize Recorder with Writing. For Feedback use promote under Roles and Extraction. Keep unpromoted or failed items.
+4. Replay affected tasks on the candidate and validate. At ready_for_review check all new records and confirmation-only IDs. Follow Transaction for approval, commit and verification.
 
 ## Output
 
-Separate changed, confirmed without editing, skipped and unverified IDs. Report source corrections, affected
-callers, remaining conflicts, evidence and actual outcome. Keep the preview-only result distinct from application.
+Report changed, confirmation-only, skipped and unverified IDs separately, with source fixes, callers, conflicts, evidence and actual outcome.
 
 ## Completion criteria
 

@@ -12,7 +12,7 @@ import pkg from './package.json' with { type: 'json' }
 // 两个平台均限定至多三条单行推荐请求。完整示例按需随 Skill 交付。
 const starterPrompts = [
   'Use Plugydown Context to find the rules, exceptions and evidence for my task. Report gaps without editing.',
-  'Initialize Plugydown Context from verified sources and tests. Plan the development guide, lessons and task routes first. Preserve existing rules.',
+  'Initialize Plugydown Context from verified sources and tests. Plan the development guide and task routes first. Include lessons only when supported. Preserve existing rules.',
   'Preview a Context knowledge upgrade. Separate structural gaps, reusable lessons and changes needing approval, without writing.',
 ]
 

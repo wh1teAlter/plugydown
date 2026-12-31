@@ -3,7 +3,6 @@ import path from 'node:path'
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import metaSchema from '../../public/schemas/meta.schema.json' with { type: 'json' }
-import { parseMeta } from '../../src/runtime/document.js'
 import { stableJson } from '../../src/runtime/stable-json.js'
 import { call, CLIENT_DOMAIN, createRepository, documentSource, removeRepository, SERVICE_DOMAIN, SERVICE_GUIDE, writeMeta } from './fixture.js'
 
@@ -20,36 +19,17 @@ async function repository(documents = [SERVICE_DOMAIN, SERVICE_GUIDE, CLIENT_DOM
 }
 
 describe('document, Meta, graph, and fingerprints', () => {
-  it('validates both ledger versions through one schema while restricting reviewRequired to v2', () => {
-    // 当前公开 Schema 的校验函数。
+  it('publishes only the current manifest, even when the legacy layout can be recognized', () => {
     const validate = new Ajv2020({ strict: true }).compile(metaSchema)
-    for (const [schema, fields, valid] of [
-      ['plugydown.context.meta/v1', {}, true],
-      ['plugydown.context.meta/v1', { reviewRequired: true }, false],
-      ['plugydown.context.meta/v2', {}, true],
-      ['plugydown.context.meta/v2', { reviewRequired: true }, true],
-      ['plugydown.context.meta/v2', { reviewRequired: false }, false],
-      ['plugydown.context.meta/v2', { reviewRequired: 'pending' }, false],
-      ['plugydown.context.meta/v2', { unknown: true }, false],
-      ['plugydown.context.meta/v3', {}, false],
-    ] as const) {
-      // 当前文档应保留或新推导的持久记录。
-      const ledger = {
-        $schema: schema,
-        toolVersion: '0.1.0',
+    expect(validate({ format: 1 })).toBe(true)
+    for (const version of ['v1', 'v2']) {
+      expect(validate({
+        $schema: `plugydown.context.meta/${version}`,
+        toolVersion: '0.7.0',
         runtimeProtocol: 'plugydown.context.runtime/v1',
         fingerprintVersion: '1',
-        documents: {
-          service: {
-            bodyFingerprint: 'a'.repeat(64),
-            frontMatterFingerprint: 'b'.repeat(64),
-            sourceFingerprint: 'c'.repeat(64),
-            ...fields,
-          },
-        },
-      }
-      expect(validate(ledger), JSON.stringify(ledger)).toBe(valid)
-      expect(parseMeta('context/.meta/manifest.json', ledger).ok).toBe(valid)
+        documents: {},
+      })).toBe(false)
     }
   })
 

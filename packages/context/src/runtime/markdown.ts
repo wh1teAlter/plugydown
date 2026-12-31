@@ -39,12 +39,22 @@ interface Link {
   href: string
 }
 
+/** 单篇正文的重叠索引画像，仅提取长代码块与段落十词片段供跨文档重复检测。 */
+export interface DocumentProfile {
+  /** 去重后的长代码块归一化正文（至少 80 UTF-8 字节），用于跨篇精确比对。 */
+  readonly codeBlocks: readonly string[]
+  /** 去重后的正文十词片段，用于跨篇重复规则检出。 */
+  readonly proseShingles: readonly string[]
+}
+
 /** 单次请求内的派生视图，不写入磁盘。 */
 export interface Markdown {
   bytes: Buffer
   sections: Section[]
   /** 去掉标题、占位符等节点后，正文块在原始字节中的起点，仅写作检查需要。 */
   content: number[]
+  /** 仅写作检查与增长分析填充的结构画像，用于非阻断噪声与重复检测。 */
+  profile?: DocumentProfile
   links: Link[]
   /** 同名地址以 null 标记歧义，绝不任选首个。 */
   targets: Map<string, Section | 'block' | null>
@@ -64,6 +74,48 @@ function* walk(node: Nodes): Generator<Nodes> {
 /** 记录唯一地址，重复时保留歧义事实。 */
 function register<T>(map: Map<string, T | null>, key: string, target: T): void {
   map.set(key, map.has(key) ? null : target)
+}
+
+// 参与跨文档精确代码块比对的最小归一化字节数，跳过极短命令片段。
+const MIN_CODE_BLOCK_BYTES = 80
+// 跨文档正文重复检出使用的连续词窗大小。
+const PROSE_SHINGLE_SIZE = 10
+// 按单字切分中日韩表意字符并保留完整 ASCII 标识与路径词元。
+const PROSE_TOKEN = /[\u3040-\u30FF\u3400-\u9FFF\uF900-\uFAFF]|[a-z0-9]+(?:[./:_-][a-z0-9]+)*/g
+
+/** 从已解析语法树提取长代码块与段落十词片段，不重新读取磁盘。 */
+function extractProfile(tree: Nodes): DocumentProfile {
+  // 去重后的长代码块集合。
+  const codeBlocks = new Set<string>()
+  // 去重后的正文十词片段集合。
+  const proseShingles = new Set<string>()
+
+  for (const node of walk(tree)) {
+    if (node.type === 'code') {
+      // 折叠空白后用于跨文档精确代码块匹配。
+      const normalized = node.value.replace(/\s+/g, ' ').trim()
+      if (Buffer.byteLength(normalized, 'utf8') >= MIN_CODE_BLOCK_BYTES)
+        codeBlocks.add(normalized)
+      continue
+    }
+    if (node.type !== 'paragraph')
+      continue
+    // 去掉链接地址、行内标记和 HTML 后的纯文本段落。
+    const text = headingText(node, { includeHtml: false }).trim()
+    if (!text)
+      continue
+    // 统一大小写与兼容形式后的词元序列，仅在单段落内滑窗避免跨节拼接。
+    const tokens = text.normalize('NFKC').toLowerCase().match(PROSE_TOKEN)
+    if (!tokens || tokens.length < PROSE_SHINGLE_SIZE)
+      continue
+    for (let index = 0; index <= tokens.length - PROSE_SHINGLE_SIZE; index++)
+      proseShingles.add(tokens.slice(index, index + PROSE_SHINGLE_SIZE).join(' '))
+  }
+
+  return {
+    codeBlocks: [...codeBlocks],
+    proseShingles: [...proseShingles],
+  }
 }
 
 /** 逐段判断说明文字，列表、引用和表格的占位内容不得拼成有效答案。 */
@@ -241,13 +293,15 @@ export function parseMarkdown(raw: string, inspectContent = false): Markdown {
   }
   // 只读视图不额外计算正文；代码、HTML 注释和伪表头均不足以充当说明。
   const content: number[] = []
+  // 仅在写作检查与增长分析时提取正文结构画像。
+  const profile = inspectContent ? extractProfile(tree) : undefined
   if (inspectContent) {
     for (const node of tree.children) {
       if (hasProse(node))
         content.push(offsets[node.position!.start.offset!]!)
     }
   }
-  return { bytes, sections, links, targets, titles, content }
+  return { bytes, sections, links, targets, titles, content, ...(profile ? { profile } : {}) }
 }
 
 /**

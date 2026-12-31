@@ -151,7 +151,7 @@ export async function upgradePreview(root: string, request: RuntimeRequest): Pro
   const input = request.input as PreviewInput
   const { runId, scope, externalPaths } = input
   if (!runId && (await readLockOwner(root)).state !== 'absent')
-    throw new RuntimeFault('PREVIEW_ACTIVE_RUN', 'Inspect and resume the current transaction first.')
+    throw new RuntimeFault('PREVIEW_ACTIVE_RUN', 'An active transaction blocks live preview. Inspect it and stop unless recovery is authorized.')
   // 完整来源快照覆盖跨域前置和范围外调用方。
   const snapshot = await checkConfirmations(root)
   // 整树确认检查提供稳定的原始知识图。

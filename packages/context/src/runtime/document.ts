@@ -11,15 +11,6 @@ import { DOCUMENT_CATEGORIES, DOCUMENT_KINDS, DOCUMENT_SCHEMA } from './template
 export type { DocumentKind } from './templates.js'
 export { DOCUMENT_KINDS, DOCUMENT_SCHEMA } from './templates.js'
 
-// 旧账本里的固定协议标签，仅用于迁移验证。
-const LEGACY_RUNTIME_PROTOCOL = 'plugydown.context.runtime/v1'
-// 历史账本的字段规则只用于显式迁移。
-export const LEGACY_META_SCHEMA = 'plugydown.context.meta/v1'
-// 旧 v2 账本允许未完成复核标记，迁移时必须排除。
-export const META_SCHEMA = 'plugydown.context.meta/v2'
-// 旧账本的固定算法标签，不是新格式的独立版本序列。
-export const LEGACY_FINGERPRINT_VERSION = '1'
-
 // 领域 ID 的小写 kebab-case 校验规则。
 const DOMAIN_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 // 允许点分层级的稳定文档 ID 校验规则。
@@ -370,12 +361,6 @@ export interface DocumentLedger {
   readonly sourceFingerprint: string
 }
 
-/** 仅迁移解析使用的旧账本记录，不能作为当前确认载荷。 */
-export interface LegacyDocumentLedger extends DocumentLedger {
-  /** 内容经过指纹修复但尚未语义复核；只能由正式 Update 结清。 */
-  readonly reviewRequired?: true
-}
-
 /** 知识规模统计，字节数按 UTF-8 计算，token 数为估算值。 */
 export interface Metrics {
   /** 参与统计或修复的文档数量。 */
@@ -396,18 +381,10 @@ export interface ConvergenceBaseline extends Metrics {
   readonly perDomain: Readonly<Record<string, Metrics>>
 }
 
-/** 仅迁移读取的旧账本，普通写入不再生成此结构。 */
-export interface Meta {
-  /** 持久数据格式标识；升级需明确处理旧格式。 */
-  readonly schema: typeof META_SCHEMA | typeof LEGACY_META_SCHEMA
-  /** 账本工具格式版本，不直接等同于插件发布版本。 */
-  readonly toolVersion: string
-  /** 生成账本时使用的 Runtime 协议标识。 */
-  readonly runtimeProtocol: typeof LEGACY_RUNTIME_PROTOCOL
-  /** 指纹算法版本；算法变化必须显式升级。 */
-  readonly fingerprintVersion: typeof LEGACY_FINGERPRINT_VERSION
-  /** 以稳定文档 ID 为键的文档或账本集合。 */
-  readonly documents: Readonly<Record<string, LegacyDocumentLedger>>
+/** 当前格式入口，仅保留历史仓库基线与规模基线。 */
+export interface MetadataManifest {
+  /** 记录和入口使用相同的兼容代号。 */
+  readonly format: typeof FORMAT
   /** 上次可证明全仓审查完成时记录的源码基线。 */
   readonly repository?: {
     /** 特定用途的持久基线，不能因局部修复自动推进。 */
@@ -418,43 +395,8 @@ export interface Meta {
       readonly sourceFingerprint: string
     }
   }
-  /** 由 Init/Prune 建立的规模基线，Update/Repair 应保留。 */
+  /** Init 和 Reinit 建立初始规模，Prune 更新收敛基线。 */
   readonly convergence?: ConvergenceBaseline
-}
-
-/** 新布局的唯一格式入口；不保存当前文档索引或确认状态。 */
-export interface MetadataManifest {
-  /** 入口、确认身份及后续 Runtime 调用共用的兼容代号。 */
-  readonly format: typeof FORMAT
-  /** 仅保留的历史源码基线，不由普通确认更新推进。 */
-  readonly repository?: NonNullable<Meta['repository']>
-  /** 与文档新鲜度独立的低频规模基线。 */
-  readonly convergence?: ConvergenceBaseline
-}
-
-/** 账本解析结果；不合法的账本仅返回问题，不能部分采信。 */
-export type MetaResult
-  = | {
-    readonly ok: true
-    /** 已通过格式校验的持久账本。 */
-    readonly meta: Meta
-  }
-  | {
-    readonly ok: false
-    /** 本次内部完整问题集合，不能用裁剪后的输出代替安全判断。 */
-    readonly issues: readonly KnowledgeIssue[]
-  }
-
-/** 严格读取旧 JSON 并拒绝重复键；仅供显式迁移使用。 */
-export function parseLegacyMetaJson(text: string): unknown {
-  const raw: unknown = JSON.parse(text)
-  try {
-    parseYaml(text, { uniqueKeys: true })
-  }
-  catch {
-    throw new SyntaxError('Legacy metadata contains duplicate keys.')
-  }
-  return raw
 }
 
 /** 判断计数是否为非负安全整数。 */
@@ -477,9 +419,9 @@ function parseMetrics(value: unknown, exact = true): Metrics | undefined {
 }
 
 /** 校验并复制可选的历史仓库基线，不计算或推进其内容。 */
-function parseRepositoryBaseline(value: unknown, sourcePath: string, issues: KnowledgeIssue[]): Meta['repository'] {
+function parseRepositoryBaseline(value: unknown, sourcePath: string, issues: KnowledgeIssue[]): MetadataManifest['repository'] {
   // 允许保留或推进的全仓源码审查基线。
-  let repository: Meta['repository']
+  let repository: MetadataManifest['repository']
   if (value !== undefined) {
     if (!isRecord(value) || JSON.stringify(Object.keys(value)) !== JSON.stringify(['baseline']) || !isRecord(value.baseline)
       || JSON.stringify(Object.keys(value.baseline).sort(compareCodeUnits)) !== JSON.stringify(['revision', 'sourceFingerprint'])
@@ -534,7 +476,7 @@ function parseConvergenceBaseline(value: unknown, sourcePath: string, issues: Kn
  * @param source - 已严格解码的完整 JSON 文本。
  * @returns 已复制且通过检查的格式入口，不包含文档当前状态。
  * @throws 格式未知、字段/基线无效、字节超限或不是规范 JSON 时抛出 RuntimeFault。
- * @remarks 调用阶段：新布局读取或候选验证；不读写文件，也不迁移旧账本。
+ * @remarks 调用阶段：新布局读取或候选验证；不读写文件，也不读取旧账本。
  */
 export function parseMetadataManifest(sourcePath: string, source: string): MetadataManifest {
   if (Buffer.byteLength(source, 'utf8') > MAX_JSON_TEXT_BYTES)
@@ -588,75 +530,45 @@ export function serializeMetadataManifest(metadata: MetadataManifest): string {
 }
 
 /**
- * 严格解析 v1/v2 账本；仅 v2 允许持久保存内容待复核义务。
- *
- * @param sourcePath - 用于标注问题的仓库相对文档路径。
- * @param raw - 未经格式校验的原始输入。
- * @returns 成功时返回内部账本，失败时返回 ok: false 和问题集合。
- * @throws 格式版本、字段或指纹形状错误通过 ok: false 返回。
- * @remarks 调用阶段：文档读取、候选验证或确定性序列化；纯计算，不读写文件。
+ * 仅为整树替换识别已知的旧入口，拒绝未知字段、冲突或文档集合不符。
+ * @param text - 旧 meta.json 的 UTF-8 文本。
+ * @param documents - 从实际目录扫描的文档，允许内容已过时。
+ * @returns {void} 仅检查形状，不提取历史确认、摘要或基线。
+ * @throws 旧布局不完整或无法安全识别时抛出 RuntimeFault。
+ * @remarks 仅在只读探测及 Reinit 复查原树时调用。
  */
-export function parseMeta(sourcePath: string, raw: unknown): MetaResult {
-  // 当前读取过程收集的完整问题，保留到调用方统一处理。
-  const issues: KnowledgeIssue[] = []
-  if (!isRecord(raw))
-    return { ok: false, issues: [{ code: 'META_INVALID', message: 'Meta must be a JSON object.', path: sourcePath }] }
-  for (const _key of unknownKeys(raw, ['$schema', 'toolVersion', 'runtimeProtocol', 'fingerprintVersion', 'documents', 'repository', 'convergence']))
-    issues.push({ code: 'META_FIELD_UNKNOWN', message: 'Meta contains an unknown field.', path: sourcePath })
-  for (const key of ['$schema', 'toolVersion', 'runtimeProtocol', 'fingerprintVersion', 'documents']) {
-    if (!(key in raw))
-      issues.push({ code: 'META_FIELD_MISSING', message: `Meta field "${key}" is required.`, path: sourcePath })
+export function checkLegacyEntry(text: string, documents: ReadonlyMap<string, ContextDocument>): void {
+  const file = 'context/meta.json'
+  let entry: unknown
+  try {
+    const source = text.replace(/^\uFEFF/, '')
+    entry = JSON.parse(source)
+    parseYaml(source, { uniqueKeys: true })
   }
-  if (raw.$schema !== META_SCHEMA && raw.$schema !== LEGACY_META_SCHEMA)
-    issues.push({ code: 'META_SCHEMA_INVALID', message: `Meta schema must be ${LEGACY_META_SCHEMA} or ${META_SCHEMA}.`, path: sourcePath })
-  if (typeof raw.toolVersion !== 'string' || raw.toolVersion.length === 0)
-    issues.push({ code: 'META_TOOL_VERSION_INVALID', message: 'Meta toolVersion must be non-empty.', path: sourcePath })
-  if (raw.runtimeProtocol !== LEGACY_RUNTIME_PROTOCOL)
-    issues.push({ code: 'META_RUNTIME_PROTOCOL_INVALID', message: `Meta runtimeProtocol must be ${LEGACY_RUNTIME_PROTOCOL}.`, path: sourcePath })
-  if (raw.fingerprintVersion !== LEGACY_FINGERPRINT_VERSION)
-    issues.push({ code: 'META_LEGACY_FINGERPRINT_VERSION_INVALID', message: `Meta fingerprintVersion must be ${LEGACY_FINGERPRINT_VERSION}.`, path: sourcePath })
-
-  // 以稳定文档 ID 为键的知识或账本映射。
-  const documents: Record<string, LegacyDocumentLedger> = {}
-  if (!isRecord(raw.documents)) {
-    issues.push({ code: 'META_DOCUMENTS_INVALID', message: 'Meta documents must be an object.', path: sourcePath })
+  catch {
+    throw new RuntimeFault('META_JSON_INVALID', 'Expected a legacy JSON object without duplicate keys.', file)
   }
-  else {
-    for (const [id, value] of Object.entries(raw.documents).sort(([left], [right]) => compareCodeUnits(left, right))) {
-      if (!DOCUMENT_ID.test(id) || !isRecord(value)
-        || unknownKeys(value, ['bodyFingerprint', 'frontMatterFingerprint', 'sourceFingerprint', ...(raw.$schema === META_SCHEMA ? ['reviewRequired'] : [])]).length > 0
-        || ('reviewRequired' in value && value.reviewRequired !== true)
-        || ![value.frontMatterFingerprint, value.bodyFingerprint, value.sourceFingerprint].every(item => typeof item === 'string' && SHA256.test(item))) {
-        issues.push({ code: 'META_DOCUMENT_INVALID', message: 'A Meta Document entry is invalid.', path: sourcePath })
-      }
-      else {
-        documents[id] = {
-          frontMatterFingerprint: value.frontMatterFingerprint as string,
-          bodyFingerprint: value.bodyFingerprint as string,
-          sourceFingerprint: value.sourceFingerprint as string,
-          ...(value.reviewRequired === true ? { reviewRequired: true as const } : {}),
-        }
-      }
+  if (!isRecord(entry) || unknownKeys(entry, ['$schema', 'toolVersion', 'runtimeProtocol', 'fingerprintVersion', 'documents', 'repository', 'convergence']).length
+    || (entry.$schema !== 'plugydown.context.meta/v1' && entry.$schema !== 'plugydown.context.meta/v2')
+    || entry.runtimeProtocol !== 'plugydown.context.runtime/v1' || entry.fingerprintVersion !== '1'
+    || typeof entry.toolVersion !== 'string' || !entry.toolVersion.trim() || !isRecord(entry.documents)) {
+    throw new RuntimeFault('LEGACY_ENTRY_INVALID', 'Unknown legacy metadata. Preserve the original tree.', file)
+  }
+  if (Object.keys(entry.documents).length !== documents.size)
+    throw new RuntimeFault('META_DOCUMENT_SET_MISMATCH', 'Legacy document IDs must match the original tree.', file)
+  // 只校验旧格式形状。任何旧摘要均不能作为对当前源码的批准。
+  const fields = ['bodyFingerprint', 'frontMatterFingerprint', 'sourceFingerprint']
+  for (const [id, record] of Object.entries(entry.documents)) {
+    if (!documents.has(id) || !isRecord(record) || unknownKeys(record, [...fields, 'reviewRequired']).length
+      || ('reviewRequired' in record && (entry.$schema !== 'plugydown.context.meta/v2' || record.reviewRequired !== true))
+      || fields.some(key => typeof record[key] !== 'string' || !SHA256.test(record[key]))) {
+      throw new RuntimeFault('META_DOCUMENT_INVALID', 'Invalid legacy document entry. Preserve the original tree.', file)
     }
   }
-
-  // 两种布局共用同一组只读基线校验，不为格式迁移创建新语义。
-  const repository = parseRepositoryBaseline(raw.repository, sourcePath, issues)
-  // 使用与新入口一致的规模字段校验。
-  const convergence = parseConvergenceBaseline(raw.convergence, sourcePath, issues)
-
-  if (issues.length > 0)
-    return { ok: false, issues }
-  return {
-    ok: true,
-    meta: {
-      schema: raw.$schema as Meta['schema'],
-      toolVersion: raw.toolVersion as string,
-      runtimeProtocol: LEGACY_RUNTIME_PROTOCOL,
-      fingerprintVersion: LEGACY_FINGERPRINT_VERSION,
-      documents,
-      ...(repository === undefined ? {} : { repository }),
-      ...(convergence === undefined ? {} : { convergence }),
-    },
-  }
+  // 损坏的可选基线也不能在重建时被静默覆盖。
+  const issues: KnowledgeIssue[] = []
+  parseRepositoryBaseline(entry.repository, file, issues)
+  parseConvergenceBaseline(entry.convergence, file, issues)
+  if (issues[0])
+    throw new RuntimeFault(issues[0].code, issues[0].message, file)
 }

@@ -20,6 +20,15 @@ import { SERVICE_DOMAIN, SERVICE_GUIDE, writeContext } from '../runtime/fixture.
 
 // 待验收的插件源码包根目录。
 const packageRoot = path.resolve(import.meta.dirname, '../..')
+// 0.12 重构前各宿主交付物的 UTF-8 字节上界，包含平台元数据。仅约束插件常驻提示词。
+const promptLimits = {
+  'claude-code': { core: 5200, start: 8709, read: 12992 },
+  'codex': { core: 5147, start: 8656, read: 12939 },
+  'cursor': { core: 5179, start: 8688, read: 12971 },
+  'antigravity': { core: 5147, start: 8656, read: 12939 },
+  'opencode': { core: 5147, start: 8656, read: 12939 },
+  'pi': { core: 5147, start: 8656, read: 12939 },
+} satisfies Record<keyof typeof deliveries, { core: number, start: number, read: number }>
 // 当前测试拥有的隔离仓库根目录，由测试清理钩子回收。
 let root: string
 // 交付测试独占的临时业务仓库，在 finally 中清理。
@@ -167,6 +176,11 @@ describe('published six-platform Context delivery', () => {
   }, 100000)
 
   it.each(Object.keys(deliveries) as (keyof typeof deliveries)[])('%s ships usable Runtime, roles, Skills and licenses', async (platform) => {
+    // 检查各宿主真实的命令路径，旧入口不得与重建命令一起残留。
+    const unit = path.join(root, 'dist', platform, deliveries[platform])
+    const files = Object.keys(await snapshot(unit))
+    expect(files.filter(file => /(?:^|\/)(?:context-)?reinit(?:\.md|\/SKILL\.md)$/.test(file))).toHaveLength(1)
+    expect(files.some(file => /(?:^|\/)(?:context-)?migrate(?:\.md|\/SKILL\.md)$/.test(file))).toBe(false)
     const result = await verifyDelivery(root, platform, business)
     const original = await verifyDelivery(root, 'claude-code', business)
     expect(result).toEqual(original)
@@ -180,21 +194,26 @@ describe('published six-platform Context delivery', () => {
     expect(compatibility.every(entry => entry.level === 'native' || entry.level === 'transform')).toBe(true)
   })
 
-  it('measures real delivered Markdown per route and counts shared role resources once', async () => {
-    // 兼容基线来自 0.10.0 完整安装单元的主 Skill 和 runtime.md。
-    const previousReadBytes = 12099 + 23847
-    // 保留本次平台元数据，不能只测量源码或文件数。
-    const unit = await codexPluginRoot(path.join(root, 'dist/codex/marketplace'))
+  it.each(Object.keys(deliveries) as (keyof typeof deliveries)[])('%s keeps startup within budget and counts shared prompts once', async (platform) => {
+    // 从实际交付根找到包含 Skill 的目录，保留宿主头部。
+    const distribution = path.join(root, 'dist', platform, deliveries[platform])
+    const unit = platform === 'codex' ? await codexPluginRoot(distribution) : distribution
+    const content = platform === 'opencode' ? path.join(unit, '.opencode') : unit
     // 用正式 Schema 验证随指南交付的请求与响应。
     const conforms = new Ajv2020({ strict: true }).compile(runtimeSchema)
-    const actual = await verifyPrompts(root, unit, 'codex', conforms)
+    const actual = await verifyPrompts(root, content, platform, conforms)
+    // 三项独立比较，避免通过压缩后续材料掩盖主入口增长。
+    const limits = promptLimits[platform]
+    expect(actual.core.bytes).toBeLessThanOrEqual(limits.core)
+    expect(actual.start.bytes).toBeLessThanOrEqual(limits.start)
+    expect(actual.preflight.Read!.bytes).toBeLessThanOrEqual(limits.read)
     // 比较完整必读材料，不把单个核心文件当作完整任务开销。
-    const base = path.join(unit, 'skills/context')
+    const base = path.join(content, 'skills/context')
     const expected = (await Promise.all(['SKILL.md', 'references/runtime.md', 'references/reading.md'].map(file => fs.readFile(path.join(base, file)))))
       .reduce((sum, file) => sum + file.length, 0)
     expect(actual.required.Read?.bytes).toBe(expected)
     expect(actual.required.Read?.estimatedTokens).toBe(Math.ceil(expected / 3))
-    expect(expected).toBeLessThan(previousReadBytes)
+    expect(actual.preflight.Read).toEqual(actual.required.Read)
     expect(actual.required['Upgrade preview']!.inputs).not.toContain('references/transaction.md')
     expect(actual.deep['Upgrade apply']!.inputs).toEqual(expect.arrayContaining(['upgrade', 'recorder', 'investigator', 'references/roles.md']))
     expect(actual.deep.Init!.inputs).not.toContain('reflector')
@@ -204,7 +223,8 @@ describe('published six-platform Context delivery', () => {
     expect(actual.required.Update!.inputs).not.toContain('references/writing.md')
     expect(actual.deep.Update!.inputs).toContain('references/writing.md')
     expect(actual.knowledgeUpgrade.bytes).toBeGreaterThan(actual.deep['Upgrade apply']!.bytes)
-    expect(actual.deep.Migrate!.inputs).not.toContain('recorder')
+    expect(actual.required['Reinit preview']!.inputs).not.toContain('references/transaction.md')
+    expect(actual.deep.Reinit!.inputs).toEqual(expect.arrayContaining(['reinit', 'recorder', 'investigator', 'references/writing.md', 'references/transaction.md']))
     expect(actual.deep.Update!.inputs).not.toContain('references/upgrade.md')
     for (const row of Object.values(actual.deep))
       expect(row.inputs).toEqual([...new Set(row.inputs)])

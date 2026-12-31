@@ -10,19 +10,22 @@
   "scripts": {
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "typecheck": "pnpm -r --if-present run typecheck",
-    "test": "pnpm -r --if-present run test",
+    "typecheck": "tsc --noEmit && pnpm -r --if-present run typecheck",
+    "test": "vitest run --dir tests && pnpm -r --if-present run test",
     "build": "pnpm -r --if-present run build",
     "validate": "pnpm -r --if-present run validate",
     "inspect": "pnpm -r --if-present run inspect",
+    "verify:products": "node scripts/verify-reproducibility.ts --check-scripts",
+    "verify:reproducibility": "node scripts/verify-reproducibility.ts",
     "verify:delivery": "pnpm -r --if-present run verify:delivery",
     "dev": "pnpm --filter @plugydown/context run dev",
-    "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build"
+    "check": "pnpm run verify:products && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build"
   },
   "devDependencies": {
     "@antfu/eslint-config": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

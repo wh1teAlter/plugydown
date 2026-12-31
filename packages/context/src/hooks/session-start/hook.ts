@@ -33,8 +33,8 @@ async function repositoryRoot(cwd: string): Promise<string> {
 function domainHint(header: string, response: ReturnType<typeof JSON.parse>): { text: string, complete: boolean } {
   if (response.protocol !== 'plugydown.context.runtime' || response.format !== 1 || response.capability !== 'knowledge.inspect')
     return { text: header, complete: false }
-  if (response.status === 'failed' && response.diagnostics?.[0]?.code === 'MIGRATION_REQUIRED')
-    return { text: `${header}\nLegacy Context detected. Check migration requirements before maintenance.`, complete: false }
+  if (response.status === 'failed' && response.diagnostics?.[0]?.code === 'LEGACY_CONTEXT')
+    return { text: `${header}\nLegacy Context detected. Preview Reinit before replacing any documents.`, complete: false }
   if (response.status !== 'success' || response.data?.recommendedSpec !== 2 || typeof response.data.partial !== 'boolean'
     || !Array.isArray(response.data.items) || !response.data.items.length) {
     return { text: `${header}\nDomain index unavailable.`, complete: false }

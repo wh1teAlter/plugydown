@@ -1,7 +1,7 @@
-import type { ContextDocument, DocumentLedger, KnowledgeIssue, Meta, MetadataManifest, Metrics } from './document.js'
+import type { ContextDocument, DocumentLedger, KnowledgeIssue, MetadataManifest, Metrics } from './document.js'
 import type { SourceFile } from './repository.js'
 import type { JsonObject } from './stable-json.js'
-import { bodyFingerprint, frontMatterFingerprint, parseDocument, parseLegacyMetaJson, parseMeta, parseMetadataManifest, placementIssues, sourceFingerprint } from './document.js'
+import { bodyFingerprint, checkLegacyEntry, frontMatterFingerprint, parseDocument, parseMetadataManifest, placementIssues, sourceFingerprint } from './document.js'
 import { FORMAT, RuntimeFault } from './protocol.js'
 import {
   CONTEXT_ROOT,
@@ -61,8 +61,6 @@ export interface KnowledgeGraph {
   readonly sources: ReadonlyMap<string, readonly SourceFile[]>
   /** 本次源码读取计算出的当前指纹，与持久 meta 中的审查依据分离。 */
   readonly ledgers: ReadonlyMap<string, DocumentLedger>
-  /** 已通过格式校验的持久账本。 */
-  readonly meta?: Meta
   /** 新布局的统一入口；普通读取使用当前格式时填充。 */
   readonly metadata?: MetadataManifest
   /** 本次内部完整问题集合，不能用裁剪后的输出代替安全判断。 */
@@ -150,7 +148,7 @@ async function loadDocuments(root: string, contextPath: string, currentMetadata 
     const canonical = canonicalPath(contextPath, actual)
     if (currentMetadata && entry.name === METADATA_DIRECTORY)
       continue
-    if (entry.name === 'meta.json') {
+    if (!currentMetadata && entry.name === 'meta.json') {
       if (entry.kind !== 'file')
         issues.push(issue('META_NOT_REGULAR_FILE', 'context/meta.json must be a regular file.', canonical))
       continue
@@ -327,7 +325,7 @@ function emptyGraph(contextPath: string, formalState: 'absent' | 'invalid', issu
  * @param options.sourcePolicy - 本次调用选择的源码展开范围与容错策略。
  * @param options.selectedDocumentIds - 本次调用显式选择的文档 ID；不自动扩大写入授权。
  * @param options.format - 可选的统一兼容代号，缺省为当前格式。
- * @param options.legacy - 仅供显式迁移读取旧账本。
+ * @param options.legacy - 只读识别旧布局并检查重建资格。
  * @returns 包含文档、账本、证据和三个独立状态轴的只读快照。
  * @throws 可预期的结构和证据问题存入快照；未分类异常继续抛出。
  * @remarks 调用阶段：知识检查、渐进读取、增量分析或候选验证；本函数不写入正式知识。
@@ -338,7 +336,7 @@ export async function loadKnowledge(
   options: {
     /** 由新格式调用方明确提供，旧协议不能隐式获得新布局写入资格。 */
     readonly format?: typeof FORMAT
-    /** 仅供显式迁移读取旧账本，不属于普通能力的回退路径。 */
+    /** 只读识别旧布局并检查重建资格，不属于普通能力的回退路径。 */
     readonly legacy?: true
     /** 仅在候选结构校验时忽略账本，不能用于放宽正式读取。 */
     readonly ignoreMeta?: boolean
@@ -352,7 +350,7 @@ export async function loadKnowledge(
 ): Promise<KnowledgeGraph> {
   // 本次读取是否要求账本存在且与文档匹配。
   const requireMeta = options.requireMeta !== false
-  // 普通能力只使用当前格式；旧格式必须由迁移显式请求。
+  // 旧入口仅用于探测和全量重建的原树校验。
   const currentFormat = options.legacy !== true
   // 调用能力要求的源码读取范围与容错策略。
   const sourcePolicy = options.sourcePolicy ?? 'all-strict'
@@ -375,10 +373,10 @@ export async function loadKnowledge(
     try {
       if (options.format !== undefined && options.format !== FORMAT)
         throw new RuntimeFault('FORMAT_UNSUPPORTED', 'The requested compatibility format is unsupported.')
-      // 区分待迁移的旧布局与没有合法入口的损坏树，避免错误引导迁移。
+      // 普通请求不得把旧树视为空仓或当前格式。
       const layout = await inspectMetadataLayout(root, contextPath)
       if (layout !== 'current')
-        throw new RuntimeFault(layout === 'legacy' ? 'MIGRATION_REQUIRED' : 'METADATA_MANIFEST_MISSING', layout === 'legacy' ? 'Migrate legacy Context before current-format maintenance.' : 'Current-format Context requires a metadata manifest.', contextPath)
+        throw new RuntimeFault(layout === 'legacy' ? 'LEGACY_CONTEXT' : 'METADATA_MANIFEST_MISSING', layout === 'legacy' ? 'Legacy Context. Preview Reinit, or use an earlier compatible release to retain the original documents.' : 'Current-format Context requires a metadata manifest.', contextPath)
       // 文件读取使用实际候选路径，公开诊断仍使用规范 Context 路径。
       const manifestPath = `${contextPath}/${METADATA_DIRECTORY}/manifest.json`
       metadata = parseMetadataManifest(canonicalPath(contextPath, manifestPath), await readUtf8File(root, manifestPath, MAX_JSON_TEXT_BYTES))
@@ -443,81 +441,16 @@ export async function loadKnowledge(
     domains.set(id, { id, documentIds, ...(domainDocumentId === undefined ? {} : { domainDocumentId }) })
   }
 
-  // 已经解析或即将写出的持久账本。
-  let meta: Meta | undefined
-  // 账本是否缺失或通过格式校验的独立状态。
+  // 旧账本只作严格识别，不参与候选的确认推导。
   let metaState: KnowledgeGraph['metaState'] = metadata === undefined ? 'absent' : 'valid'
-  // 当前正式或候选目录下 meta.json 的实际相对路径。
-  const metaActual = `${contextPath}/meta.json`
-  // 账本文件的类型与大小信息。
-  let metaInfo
-  if (options.ignoreMeta !== true && !currentFormat) {
+  if (!currentFormat) {
     try {
-      metaInfo = await lstatRepositoryPath(root, metaActual)
+      checkLegacyEntry(await readUtf8File(root, `${contextPath}/meta.json`, MAX_JSON_TEXT_BYTES), documents)
+      metaState = 'valid'
     }
     catch (error) {
       metaState = 'invalid'
       formalIssues.push(...faultIssues(error, META_PATH_FOR_ISSUE))
-    }
-  }
-  if (metaInfo !== undefined) {
-    if (!metaInfo.isFile()) {
-      metaState = 'invalid'
-      formalIssues.push(issue('META_NOT_REGULAR_FILE', 'context/meta.json must be a regular file.', META_PATH_FOR_ISSUE))
-    }
-    else {
-      try {
-        // 本次安全读取的 UTF-8 文本。
-        const text = await readUtf8File(root, metaActual, MAX_JSON_TEXT_BYTES)
-        // 从持久文件或未校验输入取得的原始数据。
-        let raw: unknown
-        try {
-          raw = parseLegacyMetaJson(text.replace(/^\uFEFF/, ''))
-        }
-        catch (error) {
-          if (!(error instanceof SyntaxError))
-            throw error
-          formalIssues.push(issue('META_JSON_INVALID', 'context/meta.json must contain valid JSON.', META_PATH_FOR_ISSUE))
-          metaState = 'invalid'
-        }
-        if (raw !== undefined) {
-          // 经过当前层格式校验的数据，供后续语义判断使用。
-          const parsed = parseMeta(META_PATH_FOR_ISSUE, raw)
-          if (parsed.ok) {
-            meta = parsed.meta
-            metaState = 'valid'
-          }
-          else {
-            metaState = 'invalid'
-            formalIssues.push(...parsed.issues)
-          }
-        }
-      }
-      catch (error) {
-        metaState = 'invalid'
-        formalIssues.push(...faultIssues(error, META_PATH_FOR_ISSUE))
-      }
-    }
-  }
-  if (requireMeta && options.ignoreMeta !== true && metaState === 'absent')
-    formalIssues.push(issue('META_MISSING', 'A ready Context tree requires context/meta.json.', META_PATH_FOR_ISSUE))
-  if (requireMeta && meta !== undefined) {
-    // 正式 Markdown 树要求账本完整覆盖的文档 ID 集合。
-    const expectedIds = [...documents.keys()].sort(compareCodeUnits)
-    // 账本当前记录的文档 ID 集合。
-    const actualIds = Object.keys(meta.documents).sort(compareCodeUnits)
-    if (JSON.stringify(expectedIds) !== JSON.stringify(actualIds))
-      formalIssues.push(issue('META_DOCUMENT_SET_MISMATCH', 'Meta Document IDs must exactly match the formal Markdown tree.', META_PATH_FOR_ISSUE))
-    for (const id of expectedIds) {
-      // 当前通过 ID 找到的文档，作为本次判断的依据。
-      const document = documents.get(id) as ContextDocument
-      // 该文档在持久账本中的内容与源码指纹记录。
-      const actual = meta.documents[id]
-      if (actual === undefined
-        || frontMatterFingerprint(document) !== actual.frontMatterFingerprint
-        || bodyFingerprint(document) !== actual.bodyFingerprint) {
-        formalIssues.push(issue('META_DOCUMENT_FINGERPRINT_MISMATCH', `Meta content fingerprints for "${id}" are stale or incomplete.`, META_PATH_FOR_ISSUE))
-      }
     }
   }
 
@@ -600,7 +533,6 @@ export async function loadKnowledge(
     domains,
     sources,
     ledgers,
-    ...(meta === undefined ? {} : { meta }),
     issues: sortedFormalIssues,
     sourceIssues: sortedSourceIssues,
     counts: {

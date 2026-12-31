@@ -96,16 +96,16 @@ export type Scope
       readonly paths: readonly string[]
     }
 
-/** 仓库检查参数，可选择文档状态或迁移预览。 */
+/** 仓库检查参数，可选择文档状态或重建预览。 */
 export interface RepositoryInspectInput {
   /** 本次调用显式选择的文档 ID；不自动扩大写入授权。 */
   readonly selectedDocumentIds?: readonly string[]
-  /** 是否请求分页迁移预览；不授予写入权限。 */
-  readonly migration?: true
+  /** 是否请求分页重建预览；不授予写入权限。 */
+  readonly reinit?: true
   /** 只有主动协商才扩展默认响应。 */
   readonly capabilities?: true
   /** 显式使用新版探测，旧探测的封闭响应保持原样。 */
-  readonly capabilityVersion?: 2
+  readonly capabilityVersion?: 2 | 3
 }
 
 /** 渐进读取选择器，用稳定身份、路径或关系缩小候选范围。 */
@@ -165,8 +165,8 @@ export interface FeedbackMatchInput {
   readonly reuseBoundary: string
 }
 
-/** 事务所属的 Init、Update、Prune 或 Migrate 工作流。 */
-export type TransactionCommand = 'init' | 'update' | 'prune' | 'migrate' | 'compact'
+/** 事务所属的 初始化、重建、更新或收敛等 工作流。 */
+export type TransactionCommand = 'init' | 'update' | 'prune' | 'reinit' | 'compact'
 /** 宿主选择的语义审查深度，不代表 Runtime 调用了模型。 */
 export type TransactionMode = 'light' | 'deep'
 
@@ -190,6 +190,8 @@ export interface AuthoringPolicy {
 
 /** 创建事务时冻结的授权范围、证据和执行选项。 */
 export interface TransactionBeginInput {
+  /** 只在 Deep Prune 中解释不再由文档长期跟踪的来源。 */
+  readonly codeRetirements?: readonly CodeRetirement[]
   /** 省略时保持历史工作流。 */
   readonly authoring?: AuthoringPolicy
   /** 事务所属工作流，在 begin 时固定。 */
@@ -206,8 +208,22 @@ export interface TransactionBeginInput {
   readonly evidencePaths: readonly string[]
   /** 调用方已对照当前源码复核且确认准确的文档 ID，仅 Update 可用。 */
   readonly confirmedDocumentIds?: readonly string[]
-  /** 迁移必须显式选择如何处理旧依据，不存在隐式导入默认值。 */
-  readonly migrationStrategy?: 'import-trusted' | 'reconfirm'
+  /** 仅重建要求显式绑定只读预览的原树和权限。 */
+  readonly reinitFingerprint?: string
+}
+
+/** 同一原文档中由一组实现或检查接管的实际文件，语义复核仍由宿主完成。 */
+export interface CodeRetirement {
+  /** 正式树中原先绑定这些路径的文档。 */
+  readonly documentId: string
+  /** 区分可直接查到的事实和已经验证过的执行约束。 */
+  readonly basis: 'restatement' | 'enforced'
+  /** 必须恰好退出全树覆盖的精确路径。 */
+  readonly releasedPaths: readonly string[]
+  /** 替代正文的源码、配置、检查或脚本。 */
+  readonly replacementPaths: readonly string[]
+  /** 执行约束必填，提供回归用例或可执行验证入口。 */
+  readonly verificationPaths?: readonly string[]
 }
 
 /** 指定需要重新验证的已暂存事务。 */
@@ -454,13 +470,6 @@ export function runtimeResponse(
 /** 事务结果判别联合，每种结果仅携带其阶段允许的字段。 */
 export type TransactionOutcome
   = | {
-    readonly outcome: 'migration_staged'
-    /** Runtime 生成的事务 UUID，也是运行目录和写锁所有权标识。 */
-    readonly runId: string
-    /** 当前事务拥有的完整候选 Context 相对目录。 */
-    readonly candidatePath: string
-  }
-  | {
     readonly outcome: 'staged'
     /** Runtime 生成的事务 UUID，也是运行目录和写锁所有权标识。 */
     readonly runId: string
@@ -571,7 +580,6 @@ export type TransactionOutcome
   }
 // 每个事务结局对应的唯一状态、后续动作和人工恢复标志。
 const TRANSACTION_SHAPES = {
-  migration_staged: { status: 'success', nextAction: 'validate' },
   staged: { status: 'success', nextAction: 'edit_candidate' },
   ready_for_review: { status: 'success', nextAction: 'semantic_review' },
   committed: { status: 'success' },
@@ -714,28 +722,28 @@ function emptyInput(value: unknown, capability: string): Record<string, never> {
   return {}
 }
 
-/** 解析仓库检查参数，限制迁移开关与文档选择器的形状。 */
+/** 解析仓库检查参数，限制重建预览与文档选择器的形状。 */
 function parseInspectInput(value: unknown): RepositoryInspectInput {
   if (!isRecord(value))
     throw new RuntimeFault('REQUEST_INPUT_INVALID', 'repository.inspect input must be an object.')
-  assertExactKeys(value, ['selectedDocumentIds', 'migration', 'capabilities', 'capabilityVersion'], [], 'repository.inspect input')
+  assertExactKeys(value, ['selectedDocumentIds', 'reinit', 'capabilities', 'capabilityVersion'], [], 'repository.inspect input')
   if (value.capabilityVersion !== undefined) {
-    if (value.capabilityVersion !== 2 || Object.keys(value).length !== 1)
-      throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use capabilityVersion: 2 alone for extended negotiation.')
-    return { capabilityVersion: 2 }
+    if ((value.capabilityVersion !== 2 && value.capabilityVersion !== 3) || Object.keys(value).length !== 1)
+      throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use capabilityVersion 2 or 3 alone for extended negotiation.')
+    return { capabilityVersion: value.capabilityVersion }
   }
   if (value.capabilities !== undefined) {
     if (value.capabilities !== true || Object.keys(value).length !== 1)
       throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use capabilities: true alone for negotiation.')
     return { capabilities: true }
   }
-  if (value.migration !== undefined && value.migration !== true)
-    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'repository.inspect migration must be true when present.')
-  if (value.migration && value.selectedDocumentIds !== undefined)
-    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Migration preview does not accept a document selection.')
+  if (value.reinit !== undefined) {
+    if (value.reinit !== true || Object.keys(value).length !== 1)
+      throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use reinit: true alone for a read-only rebuild preview.')
+    return { reinit: true }
+  }
   return {
     ...(value.selectedDocumentIds === undefined ? {} : { selectedDocumentIds: uniqueIds(value.selectedDocumentIds, 'selectedDocumentIds', DOCUMENT_ID, 'Document') }),
-    ...(value.migration === true ? { migration: true } : {}),
   }
 }
 
@@ -967,7 +975,7 @@ function parsePreviewInput(value: unknown): PreviewInput {
   const scope = parseScope(value.scope)
   if (scope.kind === 'paths' || (value.runId !== undefined && value.snapshotFingerprint === undefined)
     || (value.decisions !== undefined && (value.runId === undefined || !Array.isArray(value.decisions) || value.decisions.length > 10000))) {
-    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use repository, domains or documents. Candidate comparison requires runId and snapshotFingerprint.')
+    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use repository, domains or documents. Candidate comparisons need runId and snapshotFingerprint. Only candidates accept decisions (array, at most 10000).')
   }
   return {
     scope,
@@ -988,7 +996,7 @@ function parseKnowledge(raw: Record<string, unknown>): KnowledgeInput {
     // 模板完全由已交付的规则表确定，不接受路径、候选或分页参数。
     const kind = DOCUMENT_KINDS.find(item => item === value.kind)
     if ((value.spec !== undefined && value.spec !== WRITING_SPEC) || !kind || raw.budget !== undefined || raw.cursor !== undefined)
-      throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use the supported template version and a known kind, without pagination.')
+      throw new RuntimeFault('REQUEST_FIELD_INVALID', `Template requires a known kind and no pagination. If supplied, spec must be ${WRITING_SPEC}.`)
     return { mode: 'template', spec: WRITING_SPEC, kind }
   }
   if (value.mode === 'startup') {
@@ -1001,32 +1009,86 @@ function parseKnowledge(raw: Record<string, unknown>): KnowledgeInput {
   // 与历史预览一致，路径授权不能代替文档选区。
   const scope = parseScope(value.scope)
   if (value.mode !== 'check' || (value.spec !== undefined && value.spec !== WRITING_SPEC) || scope.kind === 'paths')
-    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use the supported check version and a repository, domains or documents scope.')
+    throw new RuntimeFault('REQUEST_FIELD_INVALID', `Use mode check with repository, domains or documents scope. If supplied, spec must be ${WRITING_SPEC}.`)
   return { mode: 'check', spec: WRITING_SPEC, scope, ...(value.runId === undefined ? {} : { runId: parseRunId(value.runId) }) }
 }
 
+/** 只接受逐文件的代码退场计划，规范化顺序以便重验和恢复。 */
+function parseCodeRetirements(value: unknown): CodeRetirement[] {
+  if (!Array.isArray(value) || !value.length || value.length > 10_000)
+    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Provide a non-empty bounded codeRetirements list.')
+  // 每个原文档对同一路径只允许一种处置，跨文档的共同归属分别核实。
+  const releases = new Set<string>()
+  // 按文档和组内首条路径排序，不依赖宿主枚举顺序。
+  const plan = value.map((item): CodeRetirement => {
+    if (!isRecord(item) || (item.basis !== 'restatement' && item.basis !== 'enforced'))
+      throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use a restatement or enforced code retirement.')
+    // 执行约束必须额外提供验证入口，直接事实只需权威来源。
+    const fields = ['documentId', 'basis', 'releasedPaths', 'replacementPaths']
+    if (item.basis === 'enforced')
+      fields.push('verificationPaths')
+    assertExactKeys(item, fields, fields, 'codeRetirements entry')
+    // 原始归属不能由候选文档或新路径代替。
+    const documentId = text(item.documentId, 'documentId')
+    if (!DOCUMENT_ID.test(documentId))
+      throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Use the original Document ID for each release.')
+    /** 授权只针对精确文件，完整路径安全检查在仓库读取前执行。 */
+    function paths(field: string): string[] {
+      const files = uniqueStrings(item[field], field, { nonEmpty: true })
+      if (files.some(file => file.includes('*')))
+        throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Code retirements require exact paths.')
+      return files.toSorted(compareCodeUnits)
+    }
+    // 同一文件可被多个文档绑定，也可正好是替代实现。
+    const releasedPaths = paths('releasedPaths')
+    for (const file of releasedPaths) {
+      // 文档身份不含 NUL，联合键不混淆不同所有者。
+      const key = `${documentId}\0${file}`
+      if (releases.has(key))
+        throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Release each Document and path pair only once.')
+      releases.add(key)
+    }
+    return {
+      documentId,
+      basis: item.basis,
+      releasedPaths,
+      replacementPaths: paths('replacementPaths'),
+      ...(item.basis === 'enforced' && { verificationPaths: paths('verificationPaths') }),
+    }
+  })
+  return plan.sort((a, b) => compareCodeUnits(a.documentId, b.documentId) || compareCodeUnits(a.releasedPaths[0]!, b.releasedPaths[0]!))
+}
+
 /**
- * 解析可选写作策略，禁止跨工作流复用。
+ * 解析可选写作策略及代码退场计划，禁止跨工作流复用。
  * @param input - 开始请求或已验证基础字段的临时清单。
  * @param frozen - 读取事务清单时必须存在保存的规范版本，禁止补默认值。
  * @returns 解析后绑定当前规则的策略，旧请求返回空对象。
  * @throws 非法字段、版本和模式组合在创建写锁或恢复前拒绝。
  * @remarks 开始与恢复使用同一组规则。
  */
-export function authoringFields(input: Record<string, unknown>, frozen = false): Pick<TransactionBeginInput, 'authoring'> {
+export function authoringFields(input: Record<string, unknown>, frozen = false): Pick<TransactionBeginInput, 'authoring' | 'codeRetirements'> {
   const { authoring, command, scope, mode } = input
-  if (authoring === undefined)
+  if (input.codeRetirements !== undefined && (command !== 'prune' || !isRecord(authoring) || authoring.policy !== 'maintain' || mode !== 'deep'))
+    throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Only Deep Prune with maintain policy can retire code coverage.')
+  if (authoring === undefined) {
+    if (command === 'reinit')
+      throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Reinit requires the init authoring policy.')
     return {}
+  }
   if (!isRecord(authoring) || !isRecord(scope) || ((frozen || authoring.spec !== undefined) && authoring.spec !== WRITING_SPEC))
     throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Expected a supported authoring version.')
   assertExactKeys(authoring, ['spec', 'policy'], ['policy'], 'authoring')
   const { policy } = authoring
-  if ((policy === 'init' && command === 'init' && mode === 'deep' && scope.kind === 'repository' && input.confirmedDocumentIds === undefined)
+  if ((policy === 'init' && (command === 'init' || command === 'reinit') && mode === 'deep' && scope.kind === 'repository' && input.confirmedDocumentIds === undefined)
     || (policy === 'maintain' && (command === 'update' || (command === 'prune' && mode === 'deep' && input.confirmedDocumentIds === undefined)))
     || (policy === 'upgrade' && command === 'update' && mode === 'deep' && scope.kind !== 'paths' && input.confirmedDocumentIds === undefined)) {
-    return { authoring: { spec: WRITING_SPEC, policy } }
+    return {
+      authoring: { spec: WRITING_SPEC, policy },
+      ...(input.codeRetirements !== undefined && { codeRetirements: parseCodeRetirements(input.codeRetirements) }),
+    }
   }
-  throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Incompatible authoring policy, command, scope or review mode.')
+  throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Check authoring.policy against command, mode, scope and confirmedDocumentIds.')
 }
 
 /** 按事务动作解析专属参数，拒绝跨动作字段和无效批准。 */
@@ -1036,19 +1098,22 @@ function parseTransactionInput(action: TransactionAction, value: unknown): Trans
   if (action === 'begin') {
     // 当前协议对象需要校验的业务字段集合。
     const fields = ['command', 'mode', 'dryRun', 'scope', 'gitEvidencePath', 'evidencePaths'] as const
-    assertExactKeys(value, [...fields, 'confirmedDocumentIds', 'migrationStrategy', 'authoring'], fields, 'transaction.begin input')
-    if (value.command !== 'init' && value.command !== 'update' && value.command !== 'prune' && value.command !== 'migrate' && value.command !== 'compact')
+    assertExactKeys(value, [...fields, 'confirmedDocumentIds', 'reinitFingerprint', 'authoring', 'codeRetirements'], fields, 'transaction.begin input')
+    if (value.command !== 'init' && value.command !== 'update' && value.command !== 'prune' && value.command !== 'reinit' && value.command !== 'compact')
       throw new RuntimeFault('REQUEST_FIELD_INVALID', 'transaction.begin command is unknown.')
     if (value.mode !== 'light' && value.mode !== 'deep')
       throw new RuntimeFault('REQUEST_FIELD_INVALID', 'transaction.begin mode must be light or deep.')
-    if (value.command === 'migrate' ? !['import-trusted', 'reconfirm'].includes(String(value.migrationStrategy)) : value.migrationStrategy !== undefined)
-      throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Only migrate requires an explicit migrationStrategy.')
+    if (value.command === 'reinit'
+      ? typeof value.reinitFingerprint !== 'string' || !FINGERPRINT.test(value.reinitFingerprint)
+      : value.reinitFingerprint !== undefined) {
+      throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Only Reinit requires reinitFingerprint from the reviewed preview.')
+    }
     if (value.command === 'compact' && (value.mode !== 'deep' || !isRecord(value.scope) || value.scope.kind !== 'repository' || value.confirmedDocumentIds !== undefined))
       throw new RuntimeFault('REQUEST_FIELD_INVALID', 'Compact requires deep repository scope without confirmations.')
     return {
       ...authoringFields(value),
       command: value.command,
-      ...(value.command === 'migrate' ? { migrationStrategy: value.migrationStrategy as 'import-trusted' | 'reconfirm' } : {}),
+      ...(value.command === 'reinit' ? { reinitFingerprint: value.reinitFingerprint as string } : {}),
       mode: value.mode,
       dryRun: boolean(value.dryRun, 'dryRun'),
       scope: parseScope(value.scope),
