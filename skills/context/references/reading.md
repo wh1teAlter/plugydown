@@ -2,40 +2,34 @@
 
 ## Procedure
 
-After inspection and [negotiation](runtime.md), stop when the question is answered and verified.
-For a simple code fact, go straight to the relevant source. Use this workflow for repository knowledge.
+After [negotiation](runtime.md), verify simple code facts in source. For repository knowledge stop once verified.
 
-1. Reuse a complete startup index. Otherwise use `frontier.query` depth 1 without requiresClosure.
-   For design, cross-domain changes and delivery, use the named repository guide or locate ctx-repo-guide
-   via Domain descriptions. Read the selected Domain's ctx-tasks or short domain.md.
-2. Use depth 2 metadata with selectors and `requiresClosure: true` unless already known on this snapshot.
-   Check strong prerequisites before the target. Related documents are optional.
-3. For a focused answer at a known anchor use `section.read` with `mode: "direct"`. Check omittedChildren
-   and follow relevant exceptions. Use subtree for task indexes or a whole procedure. Otherwise locate
-   via `document.outline`. For short documents prefer one depth 3 read. Use `section.references` for
-   caller or target questions. Track visited targets.
-4. Verify against focused repository source or tests. Cite the document, section and evidence.
-   Never fetch remote content merely because it is linked. Report conflicts and gaps.
+1. Use a complete startup index or `frontier.query` depth 1 without requiresClosure. For design, cross-domain or delivery work locate ctx-repo-guide by ID or Domain description.
+   Read the Domain's ctx-tasks or short domain.md.
+2. Unless known on this snapshot, request depth 2 metadata with selectors and `requiresClosure: true`.
+   Check strong prerequisites first. Related reading is optional.
+3. For known anchors use `section.read` with `mode: "direct"` and check omittedChildren for exceptions. Use subtree for procedures and task indexes.
+   Otherwise locate via `document.outline`. Short documents may need just one depth 3 read.
+4. Check focused source or tests. Cite document, section and evidence. Report conflicts and gaps. Track visited targets.
+   Never fetch remote content merely because it is linked.
 
 ## Selection
 
 | Need | Input and boundary |
 |---|---|
-| Metadata or compatible full read | frontier.query accepts depth and selectors. Depth 2 or 3 requires a selector. Only explicit documentIds yield depth 3 bodies |
+| frontier.query | Depth 2/3 requires selectors. Only selectors.documentIds yield depth 3 bodies |
 | Selectors | Unique domainIds, documentIds, kinds, codePaths or relation with type requires or related and documentId |
-| Addresses | Supply documentId and anchors or sectionIds, or both. Decode names once without the leading hash. sectionIds require snapshotFingerprint |
-| Follow-up | Always pass the originating snapshotFingerprint. A version, tree or target change requires fresh discovery |
-| Coverage | Default subtree includes descendants. mode direct stops before child headings. Overlap is deduplicated in document order |
-| Ambiguity | Resolve ambiguousAnchors explicitly. blockAnchors identify paragraph or list entries within a containing section. Never persist temporary IDs |
-| References | fragment and document-fragment can locate exceptions. document points to a whole Document. Check file content independently. Report external and unresolved targets |
+| Read or references | documentId plus anchors or sectionIds or both. Decode URL fragments once and omit #. Never persist temporary IDs |
+| Snapshot | Reuse snapshotFingerprint for the same document’s section queries. Required for sectionIds. Compare contextFingerprint across documents. Rediscover on drift |
+| Coverage | Default subtree includes descendants. direct stops at the next heading. Overlap is deduplicated in document order |
+| Ambiguity | Resolve ambiguousAnchors first. Locate a block's section via blockAnchors |
+| Links | section.references resolves outgoing links only. Check file contents and exceptions. Report external and unresolved links. Use Upgrade preview to inspect incoming links from Context and named external Markdown |
 
-Explicit standalone HTML names precede the heading, optionally separated by a blank line. The first name is primary.
-Additional names are aliases. Ordinary title fragments depend on the renderer. Only top-level ATX or Setext headings
-define boundaries. Shared business names do not extend a section through a sibling.
+Standalone HTML anchors precede top-level ATX or Setext headings with at most one blank line. The first is primary, the rest aliases.
+Title fragments depend on the renderer. Siblings end a subtree.
 
-Intervals are half-open UTF-8 byte ranges. Outline startByte includes attached anchors, headingByte locates the heading,
-directEndByte ends direct content and endByte ends the subtree. Section text uses raw body bytes after YAML, including
-a body BOM, CRLF and trailing spaces. Frontier body offsets use normalized text. Never mix their coordinates.
+Half-open UTF-8 offsets use raw post-YAML bytes, retaining BOM, CRLF and trailing spaces. startByte includes attached anchors,
+headingByte locates the heading, directEndByte and endByte bound direct content and subtree. Never mix normalized frontier offsets with these.
 
 ## Budget and completion
 
@@ -51,6 +45,5 @@ Tokens estimate compact JSON bytes divided by three rounded up. Outline estimate
 | RESULT_ITEM_TOO_LARGE | Narrow the selection. For oversized leaves use normalized frontier body pages |
 | Empty success | No results in this selection. Report limits before drawing broader conclusions |
 
-For complete review consume every needed page. Check frontier body complete and contiguous offsets, or read the
-entire authorized file. For sections check offset and total, titlePath, matchedBy, includesChildren, omittedChildren
-and fragmentLinks. Partial reads never establish whole-Document review or confirmation.
+For full review finish required pages. Verify contiguous frontier offsets and the `complete` flag, or read the whole authorized file.
+Check offset and total. For section.read check titlePath, matchedBy, includesChildren, omittedChildren and fragmentLinks. Partial reads cannot confirm a Document.
