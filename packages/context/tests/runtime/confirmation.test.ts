@@ -22,7 +22,7 @@ const roots: string[] = []
 const ajv = new Ajv2020({ strict: true, allErrors: true })
 // 公开确认 Schema 的编译校验函数。
 const validateConfirmation = ajv.compile(confirmationSchema)
-// 覆盖新旧元数据的公开 Schema 校验函数。
+// 当前元数据的公开 Schema 校验函数。
 const validateMetadata = ajv.compile(metaSchema)
 // 与设计文档一致的完整四字段黄金向量。
 const golden: ConfirmationRecord = {
@@ -39,13 +39,12 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(removeRepository))
 })
 
-/** 创建新布局 fixture；直接改写只发生在测试仓库，不是正式迁移实现。 */
+/** 创建仅有格式入口、没有历史确认的隔离夹具。 */
 async function repository(documents: readonly FixtureDocument[] = [SERVICE_DOMAIN, SERVICE_GUIDE, CLIENT_DOMAIN]): Promise<string> {
   // 当前用例拥有的隔离仓库根目录。
-  const root = await createRepository({ documents, legacy: true })
+  const root = await createRepository({ documents })
   roots.push(root)
-  await fs.unlink(path.join(root, 'context/meta.json'))
-  await fs.mkdir(path.join(root, METADATA_ROOT))
+  await fs.rm(path.join(root, CONFIRMATIONS_ROOT), { recursive: true, force: true })
   await fs.writeFile(path.join(root, METADATA_MANIFEST_PATH), serializeMetadataManifest({ format: FORMAT }))
   return root
 }

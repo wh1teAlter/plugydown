@@ -21,39 +21,39 @@ export const PLACEHOLDER_TITLE = 'Title'
 // 生成的说明文字必须由实际路由描述替换。
 export const PLACEHOLDER_DESCRIPTION = '<description>'
 
-// 必需的二级章节有固定顺序，标题仅为可本地化的默认值。正文示例与校验共用此表。
+// 模板与校验共用有序锚点。标题可本地化，问题只引导填写对应章节。
 export const REQUIRED_SECTIONS = {
   domain: [
-    ['ctx-scope', 'Ownership and exclusions', 'What belongs to this domain and what belongs elsewhere?'],
-    ['ctx-tasks', 'Route by task', 'Which task leads to which explicit answer and its exceptions?'],
+    ['ctx-scope', 'Domain boundaries', 'Where does this domain’s responsibility end and who handles the rest?'],
+    ['ctx-tasks', 'Tasks and answers', 'Which explicit heading answers each real task and covers its exceptions?'],
   ],
   architecture: [
-    ['ctx-mechanism', 'Responsibilities and mechanisms', 'Which component owns each step and how does information flow?'],
-    ['ctx-invariants', 'Invariants and failure boundaries', 'What must remain true, including on failure or retry?'],
-    ['ctx-evidence', 'Verification and evidence', 'Which sources or tests verify the mechanism and its limits?'],
+    ['ctx-mechanism', 'How it works', 'Which component owns each step and how does data or control flow?'],
+    ['ctx-invariants', 'Invariants and failure', 'What must hold on success, failure and retry?'],
+    ['ctx-evidence', 'Verification and limits', 'How can the behavior be tested and what remains unverified?'],
   ],
   decision: [
-    ['ctx-decision', 'Decision', 'What was adopted and where does it apply?'],
-    ['ctx-rationale', 'Rationale and trade-offs', 'Which alternatives were considered and why was this choice made?'],
-    ['ctx-boundary', 'Consequences and limits', 'When should the decision be revisited?'],
+    ['ctx-decision', 'Choice and scope', 'What was adopted and where does it apply?'],
+    ['ctx-rationale', 'Reasons and trade-offs', 'Which evidence and trade-offs determined the choice? Include alternatives only when supported by evidence.'],
+    ['ctx-boundary', 'Limits and review', 'Where does it stop applying and what would warrant reconsideration?'],
   ],
   guide: [
-    ['ctx-applicability', 'When to use this guide', 'When should this procedure be used or avoided?'],
-    ['ctx-procedure', 'Procedure', 'What are the prerequisites, actions and stop conditions?'],
-    ['ctx-acceptance', 'Acceptance criteria', 'What observable outcome proves completion?'],
-    ['ctx-evidence', 'Verification and evidence', 'How can a maintainer check success and failure?'],
+    ['ctx-applicability', 'Entry conditions', 'What must be true before starting and when should this procedure be avoided?'],
+    ['ctx-procedure', 'Steps and stop conditions', 'Who does what next, and when must they stop?'],
+    ['ctx-acceptance', 'Acceptance criteria', 'What observable result counts as complete?'],
+    ['ctx-evidence', 'Verification and limits', 'How can success and failure be checked, and what remains unverified?'],
   ],
   reference: [
-    ['ctx-scope', 'Applicability', 'Which inputs and callers does this contract cover?'],
-    ['ctx-contract', 'Exact contract', 'Which exact values are accepted and what happens on rejection?'],
-    ['ctx-evidence', 'Authoritative sources', 'Where is the contract defined and tested?'],
+    ['ctx-scope', 'Contract boundaries', 'Which callers or inputs are excluded or handled elsewhere?'],
+    ['ctx-contract', 'Inputs and outcomes', 'Which literals or formats decide acceptance, what happens on rejection and where is the full definition?'],
+    ['ctx-evidence', 'Verification and limits', 'Which checks exercise this contract and what is untested?'],
   ],
   reflection: [
-    ['ctx-trigger', 'Trigger', 'What recurring situation prompted the investigation?'],
-    ['ctx-pattern', 'Observed outcome', 'Which observed result is supported by evidence?'],
-    ['ctx-cause', 'Cause', 'What explains that result and what remains uncertain?'],
-    ['ctx-correction', 'Correction', 'What should be repeated or corrected and how can it be verified?'],
-    ['ctx-boundary', 'Reuse boundary and counterexamples', 'When would this advice give the wrong result?'],
+    ['ctx-trigger', 'Trigger', 'Under which conditions did this situation arise?'],
+    ['ctx-pattern', 'Observed outcome', 'What action and result does the evidence show?'],
+    ['ctx-cause', 'Explanation', 'What explains the result and what remains uncertain?'],
+    ['ctx-correction', 'What to repeat or change', 'Which action should be repeated or corrected and how can it be verified?'],
+    ['ctx-boundary', 'Reuse limits', 'When would this advice give the wrong result?'],
   ],
 } as const satisfies Record<DocumentKind, readonly (readonly [string, string, string])[]>
 
@@ -79,7 +79,7 @@ export function writingTemplate(kind: DocumentKind) {
   // 写作问题单独交付，避免将填写说明写入业务文档。
   const questions: Record<string, string> = Object.fromEntries(REQUIRED_SECTIONS[kind].map(([anchor, , question]) => [anchor, question]))
   if (!category)
-    questions[REPOSITORY_GUIDE] = 'Which repository-wide development and verification rules must contributors follow?'
+    questions[REPOSITORY_GUIDE] = 'Which shared decisions or checks need a single entry point? Link to existing rules and checklists.'
   // 每个独立标题后预留一段必须替换的直属正文。
   const sections = REQUIRED_SECTIONS[kind].map(([anchor, title]) => `<a id="${anchor}"></a>\n## ${title}\n\nTODO\n`)
   return {

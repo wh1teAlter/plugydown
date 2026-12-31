@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 
 // 命令和角色按 AAPlugin 生成的清单与目录验证，不生成任何产品文件。
-const commands = ['init', 'update', 'upgrade', 'prune', 'migrate', 'compact'] as const
+const commands = ['init', 'update', 'upgrade', 'prune', 'reinit', 'compact'] as const
 
 /** 主 Skill 的一条任务路由，仅供离线验收和成本统计使用。 */
 interface Route {
@@ -226,10 +226,10 @@ export async function verifyPrompts(packageRoot: string, content: string, platfo
     route.name,
     measure(required[route.name]!.inputs.filter(name => name !== 'references/transaction.md')),
   ]))
-  // Deep 场景按有正文编辑计算。Migrate 无作者，经验提炼为条件分支。
-  const deep = Object.fromEntries(['Init', 'Update', 'Upgrade apply', 'Prune', 'Migrate'].map(name => [
+  // Deep 场景按有正文编辑计算，经验提炼为条件分支。
+  const deep = Object.fromEntries(['Init', 'Update', 'Upgrade apply', 'Prune', 'Reinit'].map(name => [
     name,
-    measure([...required[name]!.inputs, 'references/roles.md', 'role-index', 'investigator', ...(name === 'Migrate' ? [] : ['references/writing.md', 'recorder'])]),
+    measure([...required[name]!.inputs, 'references/roles.md', 'role-index', 'investigator', 'references/writing.md', 'recorder']),
   ]))
   // 知识升级在结构升级之外追加经验提炼指南与只读 Reflector。
   const knowledgeUpgrade = measure([...deep['Upgrade apply']!.inputs, 'references/experience-extraction.md', 'reflector'])

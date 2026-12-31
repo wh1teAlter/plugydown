@@ -1,6 +1,8 @@
 import type { RuntimeResponse } from '../../src/runtime/protocol.js'
+import { execFileSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { call, CLIENT_DOMAIN, createRepository, documentSource, handle, porcelainModified, PROTOCOL, removeRepository, REVISION_A, REVISION_C, SERVICE_DOMAIN, SERVICE_GUIDE, transactionCall, writeGitEvidence, writeMeta } from './fixture.js'
 
@@ -149,6 +151,200 @@ async function markCommitted(root: string, run: PreparedRun): Promise<void> {
   const manifest = await readManifest(root, run.runId)
   await fs.writeFile(file, `${JSON.stringify({ ...manifest, phase: 'committed', approval: run.approval }, null, 2)}\n`)
 }
+
+describe('prune code retirements', () => {
+  // 旧指南通过单个通配符独占的诊断文件，只有精确命中才能申请释放。
+  const files = Array.from({ length: 47 }, (_, index) => `check/rule-${index}.ts`)
+  // 真实执行入口与回归用例均不在存活文档的长期来源中。
+  const retirement = {
+    documentId: SERVICE_GUIDE.id,
+    basis: 'enforced',
+    releasedPaths: files,
+    replacementPaths: ['src/check.ts'],
+    verificationPaths: ['tests/check.ts'],
+  }
+
+  /** 在固定的 47 条诊断夹具上构造可重复的单次收敛计划。 */
+  async function fixture(shared = false) {
+    // 共享场景下最后一个文件同时属于另一篇待退场的文档。
+    const second = { ...CLIENT_DOMAIN, codePaths: [files[46]!] }
+    // 领域不引用待退场的文件，保留未自动化的恢复边界。
+    const root = await createRepository({
+      documents: [
+        { ...SERVICE_DOMAIN, body: '# Recovery\n\nKeep the original until recovery succeeds.\n' },
+        { ...SERVICE_GUIDE, body: '# Diagnostics\n\nUse retry() instead of repeat().\n', codePaths: ['check/*.ts'] },
+        ...(shared ? [second] : []),
+      ],
+      sources: {
+        'src/service.ts': 'export const service = true\n',
+        'src/check.ts': 'export const check = (name: string) => name === "repeat" ? "Use retry()" : ""\n',
+        'tests/check.ts': 'import { check } from "../src/check.ts"\nif (check("repeat") !== "Use retry()" || check("retry")) throw Error()\n',
+        ...Object.fromEntries(files.map(file => [file, 'export { check } from "../src/check.ts"\n'])),
+      },
+    })
+    roots.push(root)
+    // 计划没有额外 evidencePaths，退场证据必须自动参与复验。
+    const input = {
+      command: 'prune',
+      mode: 'deep',
+      dryRun: false,
+      scope: { kind: 'repository' },
+      authoring: { policy: 'maintain' },
+      gitEvidencePath: await writeGitEvidence(root),
+      evidencePaths: [],
+      codeRetirements: [retirement],
+    }
+    return { root, input }
+  }
+
+  /** 仅在本次事务候选中移除旧目录，保留正式树供比较。 */
+  async function stage(root: string, input: object) {
+    const result = await transactionCall(root, 'begin', input)
+    expect(result.data?.outcome, JSON.stringify(result.diagnostics)).toBe('staged')
+    const candidate = path.join(root, dataString(result, 'candidatePath'))
+    await fs.rm(path.join(candidate, 'service/manual'), { recursive: true })
+    return { runId: dataString(result, 'runId'), candidate }
+  }
+
+  it('releases 47 paths in one reviewed Prune without changing unrelated Markdown or deleting history', async () => {
+    const { root, input } = await fixture()
+    // 测试宿主先验证合法输入及实际修复提示，Runtime 自身不得执行项目文件。
+    execFileSync(process.execPath, retirement.verificationPaths, { cwd: root })
+    const original = await fs.readFile(path.join(root, 'context', SERVICE_DOMAIN.relativePath))
+    const { runId } = await stage(root, input)
+    const result = await transactionCall(root, 'validate', { runId })
+    expect(result.data?.outcome).toBe('ready_for_review')
+    expect((await transactionCall(root, 'resume', { runId })).data).toMatchObject({
+      outcome: 'ready_for_review',
+      sourceEvidenceFingerprint: result.data!.sourceEvidenceFingerprint,
+    })
+    expect((await transactionCall(root, 'commit', { runId, approval: approval(result) })).data?.outcome).toBe('committed')
+    expect(await exists(root, `context/${SERVICE_GUIDE.relativePath}`)).toBe(false)
+    expect(await fs.readFile(path.join(root, 'context', SERVICE_DOMAIN.relativePath))).toEqual(original)
+    expect(await fs.readdir(path.join(root, 'context/.meta/confirmations', SERVICE_GUIDE.id))).toHaveLength(1)
+    expect((await call(root, 'confirmation.check', { scope: input.scope })).data?.summary).toMatchObject({ documents: 1, matched: 1 })
+    expect((await call(root, 'growth.measure', {})).data?.baseline).toMatchObject({ documentCount: 1, source: 'prune' })
+  })
+
+  it.each([false, true])('reports the unexplained file even when one owner was declared (shared=%s)', async (shared) => {
+    const { root, input } = await fixture(shared)
+    const { runId, candidate } = await stage(root, shared
+      ? input
+      : {
+          ...input,
+          codeRetirements: [{ ...retirement, releasedPaths: files.slice(0, -1) }],
+        })
+    if (shared)
+      await fs.rm(path.join(candidate, 'client'), { recursive: true })
+    expect(await transactionCall(root, 'validate', { runId })).toMatchObject({
+      data: { outcome: 'candidate_edit_required' },
+      diagnostics: [{ code: 'PRUNE_COVERAGE_LOST', path: files[46] }],
+    })
+    expect(await exists(root, `context/${SERVICE_GUIDE.relativePath}`)).toBe(true)
+  })
+
+  it('rejects unused releases and front matter only edits, then accepts a partial restatement retirement', async () => {
+    const { root, input } = await fixture()
+    // 旧路径仍可作为权威实现，存活的声明只保留剩余来源。
+    const item = { documentId: SERVICE_GUIDE.id, basis: 'restatement', releasedPaths: [files[0]], replacementPaths: [files[0]] }
+    const result = await transactionCall(root, 'begin', { ...input, codeRetirements: [item] })
+    const runId = dataString(result, 'runId')
+    const file = path.join(root, dataString(result, 'candidatePath'), SERVICE_GUIDE.relativePath)
+    const previous = await fs.readFile(file, 'utf8')
+    // 即便改了正文，只要原路径仍被候选通配符命中就不能声称释放。
+    await fs.writeFile(file, previous.replace('Use retry() instead of repeat().', 'Keep the exception.'))
+    expect((await transactionCall(root, 'validate', { runId })).diagnostics?.[0]?.code).toBe('PRUNE_RETIREMENT_UNUSED')
+    const partial = documentSource({ ...SERVICE_GUIDE, codePaths: files.slice(1), body: previous.split('---\n').at(-1)! })
+    await fs.writeFile(file, partial)
+    expect((await transactionCall(root, 'validate', { runId })).diagnostics?.[0]?.code).toBe('PRUNE_RETIREMENT_UNUSED')
+    await fs.writeFile(file, partial.replace('Use retry() instead of repeat().', 'Retain the recovery exception.'))
+    expect((await transactionCall(root, 'validate', { runId })).data?.outcome).toBe('ready_for_review')
+  })
+
+  it('requires fresh review when a new file matches only the retiring glob after validation', async () => {
+    const { root, input } = await fixture()
+    const { runId } = await stage(root, input)
+    const validated = await transactionCall(root, 'validate', { runId })
+    await fs.writeFile(path.join(root, 'check/new.ts'), 'export const next = true\n')
+    const result = await transactionCall(root, 'commit', { runId, approval: approval(validated) })
+    expect(result.data?.outcome).toBe('candidate_stale')
+    expect((await transactionCall(root, 'validate', { runId })).diagnostics?.[0]).toMatchObject({ code: 'PRUNE_COVERAGE_LOST', path: 'check/new.ts' })
+    expect(await exists(root, `context/${SERVICE_GUIDE.relativePath}`)).toBe(true)
+  })
+
+  it('recovers a multi-owner plan after interruption before switching', async () => {
+    const { root, input } = await fixture(true)
+    // 同一文件退出两个文档的覆盖，两个原始归属都已明确核实。
+    const shared = { ...retirement, documentId: CLIENT_DOMAIN.id, releasedPaths: [files[46]] }
+    const { runId, candidate } = await stage(root, { ...input, codeRetirements: [retirement, shared] })
+    await fs.rm(path.join(candidate, 'client'), { recursive: true })
+    const result = await transactionCall(root, 'validate', { runId })
+    await markCommitting(root, { runId, candidatePath: path.relative(root, candidate), gitEvidencePath: input.gitEvidencePath, approval: approval(result) })
+    expect((await transactionCall(root, 'resume', { runId })).data?.outcome).toBe('committed')
+    expect(await exists(root, `context/${SERVICE_GUIDE.relativePath}`)).toBe(false)
+    expect(await exists(root, `context/${CLIENT_DOMAIN.relativePath}`)).toBe(false)
+    expect(await exists(root, '.scratch/locks/context-write')).toBe(false)
+  })
+
+  it('rejects invalid plans, out-of-scope releases and unsafe or missing evidence before locking', async () => {
+    const { root, input } = await fixture()
+    await fs.symlink('check.ts', path.join(root, 'src/link.ts'))
+    const { verificationPaths: _checks, ...withoutChecks } = retirement
+    for (const change of [
+      { command: 'update' },
+      { mode: 'light' },
+      { authoring: undefined },
+      { authoring: { policy: 'upgrade' } },
+      { scope: { kind: 'documents', ids: [SERVICE_DOMAIN.id] } },
+      { scope: { kind: 'paths', paths: [files[0]] } },
+      { codeRetirements: [] },
+      { codeRetirements: [retirement, retirement] },
+      { codeRetirements: [withoutChecks] },
+      ...[
+        { documentId: 'unknown' },
+        { releasedPaths: [] },
+        { releasedPaths: ['src/service.ts'] },
+        { releasedPaths: ['check/*.ts'] },
+        { replacementPaths: [] },
+        { replacementPaths: ['src/*.ts'] },
+        { verificationPaths: [] },
+        { verificationPaths: ['../test.ts'] },
+        { verificationPaths: ['src/link.ts'] },
+        { verificationPaths: ['context/service/domain.md'] },
+        { replacementPaths: ['src/missing.ts'] },
+        { basis: 'ignore' },
+        { passed: true },
+      ].map(fields => ({ codeRetirements: [{ ...retirement, ...fields }] })),
+    ]) {
+      const result = await transactionCall(root, 'begin', { ...input, ...change })
+      expect(result.status, JSON.stringify(change)).toBe('failed')
+      expect(await exists(root, '.scratch/locks/context-write')).toBe(false)
+    }
+  })
+
+  it.each(['validate', 'commit', 'resume'] as const)('freezes released files, implementation and tests through %s', async (action) => {
+    const { root, input } = await fixture()
+    const { runId } = await stage(root, input)
+    const validated = action === 'validate' ? undefined : await transactionCall(root, 'validate', { runId })
+    const changed = { validate: files[0]!, commit: 'src/check.ts', resume: 'tests/check.ts' }
+    await fs.appendFile(path.join(root, changed[action]), '// drift\n')
+    const result = await transactionCall(root, action, { runId, ...(action === 'commit' && { approval: approval(validated!) }) })
+    expect(result.diagnostics?.[0]?.code).toBe('DECLARED_EVIDENCE_CONFLICT')
+    expect(await exists(root, `context/${SERVICE_GUIDE.relativePath}`)).toBe(true)
+  })
+
+  it('binds the retirement plan on disk even when the same files would still be read', async () => {
+    const { root, input } = await fixture()
+    const { runId } = await stage(root, input)
+    await transactionCall(root, 'validate', { runId })
+    await updateManifest(root, runId, value => ({
+      ...value,
+      codeRetirements: [{ ...retirement, verificationPaths: retirement.replacementPaths, replacementPaths: retirement.verificationPaths }],
+    }))
+    expect((await transactionCall(root, 'resume', { runId })).diagnostics?.[0]?.code).toBe('TRANSACTION_MANIFEST_INVALID')
+    expect(await exists(root, '.scratch/locks/context-write')).toBe(true)
+  })
+})
 
 describe('transaction lifecycle', () => {
   it('stages a complete candidate under one write lock and leaves read capabilities available', async () => {
@@ -438,6 +634,81 @@ describe('transaction validation and concurrency', () => {
     expect(await exists(root, evidence)).toBe(true)
   })
 
+  it('counts resolved Document sources for Prune, excluding transaction-only evidence', async () => {
+    // 指南独占 src/retry.ts。即使把该文件列作额外证据，删除指南仍会丢失正式声明的覆盖。
+    const root = await readyRoot()
+    const began = await transactionCall(root, 'begin', {
+      command: 'prune',
+      mode: 'deep',
+      authoring: { policy: 'maintain' },
+      scope: { kind: 'domains', ids: ['service'] },
+      dryRun: false,
+      gitEvidencePath: await writeGitEvidence(root),
+      evidencePaths: ['src/retry.ts'],
+    })
+    // 只修改获准的服务域候选。
+    const runId = dataString(began, 'runId')
+    const candidate = path.join(root, dataString(began, 'candidatePath'))
+    await fs.rm(path.join(candidate, 'service/manual'), { recursive: true })
+    expect(await transactionCall(root, 'validate', { runId })).toMatchObject({
+      status: 'incomplete',
+      data: { outcome: 'candidate_edit_required' },
+      diagnostics: [{ code: 'PRUNE_COVERAGE_LOST' }],
+    })
+    // 将规则并入存活文档，用等效通配声明继续覆盖实际路径，验证不依赖原声明的字面值。
+    const survivor = {
+      ...SERVICE_DOMAIN,
+      body: `${SERVICE_DOMAIN.body}\nRetry only transient failures.\n`,
+      codePaths: ['src/service.ts', 'src/retr*.ts'],
+    }
+    await fs.writeFile(path.join(candidate, survivor.relativePath), documentSource(survivor))
+    const validated = await transactionCall(root, 'validate', { runId })
+    expect(validated.data?.outcome).toBe('ready_for_review')
+    expect((await transactionCall(root, 'commit', { runId, approval: approval(validated) })).data?.outcome).toBe('committed')
+    expect(await fs.readFile(path.join(root, 'context', survivor.relativePath), 'utf8')).toBe(documentSource(survivor))
+  })
+
+  it('still supports separate authorized Update and Prune for obsolete bindings without a code retirement', async () => {
+    // 旧说明仅引用已经失去维护意义的文件，现行规则已由服务实现与回归测试强制。
+    const root = await createRepository({
+      documents: [SERVICE_DOMAIN, SERVICE_GUIDE],
+      sources: {
+        'src/retry.ts': '// obsolete entry\n',
+        'src/service.ts': 'export const retry = (transient: boolean) => transient\n',
+        'tests/service.ts': 'import { retry } from "../src/service"\nif (retry(false)) throw Error()\n',
+      },
+    })
+    roots.push(root)
+    // 两次写入各有独立的授权范围、证据、运行身份与批准。
+    for (const command of ['update', 'prune'] as const) {
+      const began = await transactionCall(root, 'begin', {
+        command,
+        mode: 'deep',
+        authoring: { policy: 'maintain' },
+        dryRun: false,
+        scope: { kind: 'documents', ids: [SERVICE_GUIDE.id] },
+        gitEvidencePath: await writeGitEvidence(root, { id: command }),
+        evidencePaths: ['src/service.ts', 'tests/service.ts'],
+      })
+      // Update 仅解绑过时声明。Prune 以切换后的正式树为覆盖基准。
+      const runId = dataString(began, 'runId')
+      const candidate = path.join(root, dataString(began, 'candidatePath'))
+      if (command === 'update') {
+        const { codePaths: _obsolete, ...unbound } = SERVICE_GUIDE
+        await fs.writeFile(path.join(candidate, unbound.relativePath), documentSource(unbound))
+      }
+      else {
+        await fs.rm(path.join(candidate, 'service/manual'), { recursive: true })
+      }
+      const validated = await transactionCall(root, 'validate', { runId })
+      expect(validated.data?.outcome).toBe('ready_for_review')
+      expect((await transactionCall(root, 'commit', { runId, approval: approval(validated) })).data?.outcome).toBe('committed')
+    }
+    expect(await exists(root, `context/${SERVICE_GUIDE.relativePath}`)).toBe(false)
+    expect(await exists(root, 'src/retry.ts')).toBe(true)
+    expect((await call(root, 'graph.validate', {})).status).toBe('success')
+  })
+
   it('keeps a Prune candidate editable when live source coverage degrades after begin', async () => {
     // 当前测试拥有的隔离仓库根目录，由测试清理钩子回收。
     const root = await readyRoot()
@@ -457,7 +728,7 @@ describe('transaction validation and concurrency', () => {
 
     const result = await transactionCall(root, 'validate', { runId })
 
-    // 候选源码展开首先报告具体缺失声明，PRUNE_SOURCE_DEGRADED 只是后备检查；两种情况都保留事务与锁。
+    // 候选源码展开先于覆盖守恒检查，报告具体缺失声明并保留事务与锁。
     expect(result).toMatchObject({
       status: 'incomplete',
       data: { outcome: 'candidate_edit_required', nextAction: 'edit_candidate' },

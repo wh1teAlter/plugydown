@@ -11,8 +11,8 @@ Plugydown Context 为 AI 编码助手提供可路由、可验证、可收敛的�
 | `upgrade` | 默认只读预览知识规范差异，确认计划和选区后通过 Deep Update 原位升级 |
 | `init` | 首次建立最小完整的 Domain 与 Document 体系 |
 | `update` | 同步获得授权范围内的持久工程事实 |
-| `prune` | 在保留唯一知识和源码覆盖的前提下收敛知识 |
-| `migrate` | 将旧账本显式迁移为不可变确认，保留历史依据和基线 |
+| `prune` | 合并重复内容，退役已由代码接管的说明，保留独有判断和必要来源 |
+| `reinit` | 默认只读预览。按已审计划从空候选重建整个知识树，可调整领域、路径、身份和章节 |
 | `compact` | 由单一主线维护流程淘汰部分历史确认，保留当前判断及存活文件原字节 |
 
 产品支持 Claude Code、Codex、Cursor、Antigravity、OpenCode 与 Pi。Investigator 建立工程事实，Reflector 整理可复用的临时反馈，
@@ -20,98 +20,104 @@ Recorder 是 transaction candidate 的唯一语义作者；Main Assistant 负责
 
 ## 如何发起任务
 
-用户只需说明任务和范围。Codex、Antigravity 的推荐入口分别面向只读调查、初始化和无写入的升级预览。
-从主 Skill 发起自然语言请求和执行宿主命令共用同一份工作流。指定“先不写入”时只做盘点，
-不会开始 dry run、写入 Feedback 或恢复已有事务。
+说明任务和范围即可。自然语言和宿主命令共用工作流。Codex、Antigravity 提供只读调查、初始化和升级预览三个入口。
+“先不写入”只允许读取与核对已有材料。即使有活动事务，也只报告现场，不采集新 Git 证据、不暂存、不写 Feedback、不恢复或演练。
 
 | 我想做什么 | 可以直接发送 |
 |---|---|
 | 了解项目 | 用 Context 找出当前任务的约束、例外和实现依据，注明未核实项。 |
 | 初始化 | 根据真实代码和测试初始化最小完整的 Context，保留外部规则。 |
+| 全量重建 | 先预览 Reinit，盘点原有知识、引用和恢复风险。只给计划，先不写入。 |
 | 日常维护 | 根据本次变更更新受影响的 Context 文档，保留已有决定并验证来源。 |
 | 知识审查 | 只读检查过时、冲突、重复和缺少证据的内容，说明影响和修正建议。 |
-| 收敛预览 | 列出可合并内容、独有知识的去向和来源覆盖，先不执行 Prune。 |
+| 收敛预览 | 按声明列出可删复述、待下沉规则、可改为链接的重复项和必须保留的边界，附证据，先不执行 Prune。 |
 
-主 Skill 先检查仓库状态和授权，再按任务选择指南。普通读取不会要求加载事务流程、角色定义或升级示例。
-角色沿用七项 Brief，交接使用各角色的六项输出。交接结果只在会话中传递，正式反馈文件仍遵守原有五节格式。
-结构说明、计量方法和行为验收边界见 `prompts.md`。使用完整交付单元，勿混用不同版本的命令与指南。
+主 Skill 先检查状态和授权，再按任务加载指南。普通读取只需要主 Skill、Runtime 参考和读取指南。
+角色分工见 [交接指南](src/skills/context/references/roles.md)，加载成本见 [离线基准](#离线基准)。安装时使用同一版本的完整交付单元。
 
 ## 从 0.11 升到 0.12
 
-各宿主的升级验证步骤见 [宿主验收](./host-validation.md#012-规范升级专项)。
+**已有工程无需重新 Init。** `format: 1`、文档头和确认记录继续有效。规范 2 从现有 Markdown 推导。
+缺少推荐章节属于写作缺口。补丁版本变化本身不会触发升级提醒，手动检查也不依赖 Hook。
 
-安装完整交付单元后刷新会话并复核 Hook 信任。**已有工程无需重新 Init**。旧版 `format: 1`、
-文档头和确认记录继续有效。新规范 2 通过当前 Markdown 推导，补丁版本变化本身不会触发提示。
-如果有活动事务，先用支持该运行清单的版本处理现场。历史 `context/meta.json` 属于格式迁移，
-需要单独预览和授权 Migrate。不要把缺少新模板章节理解成仓库损坏。
-
-| 现在想做什么 | 建议请求 |
+| 目标 | 可以直接发送 |
 |---|---|
-| 看看状态 | 检查本项目的 Context 状态，区分规范缺口、源码变化和未核实内容。 |
-| 只做盘点 | 预览 Context 知识升级，列出可保留、补结构、提炼经验和另需授权的内容。先不要写入。 |
-| 先试一个域 | 按刚才的结构方案，只升级我选定的域，保留原有锚点与正文含义。 |
-| 继续补充经验 | 预览知识升级，核对历史案例、决定理由和反例，先列出计划。 |
+| 看状态 | 检查当前 Context，区分规范缺口、来源变化和未核实内容。 |
+| 只预览 | 预览知识升级，核对现有决定的依据和反例，列出风险及另需授权的变更。先不写入。 |
+| 执行已审计划 | 仅按刚才审过的结构方案升级 view 域，保留旧地址、决定和例外。报告校验结果与实际改动。 |
 
-状态检查和手动 Upgrade 不依赖启动提醒。直接调用 Upgrade 默认只读。结构升级复用已有内容，
-知识升级还调查决策和经验。二者都可按域或文档分批。原位操作保护文档集合、ID、原始文档头、
-权限及公开地址。新增文档、跨篇调整、修改来源或决定需要单独授权。普通 Update 检查新增文档
-和退化，保留旧结构。恢复旧插件不会撤销已写入的知识，回退内容需自行审阅反向变更。
-旧客户端仍能写 format 1，团队如需统一检查可在既有 CI 主动调用新检查，安装不改 CI。
+直接调用 Upgrade 默认只读。结构升级复用已有知识，知识升级还调查决策和经验。
+明确授权后可按域或文档分批原位升级，保留文档集合、ID、路径、原始头部、权限和公开地址。
+新增文档、跨篇合并、修改来源或决定需另行授权。恢复旧插件不会撤销已写入的内容，撤销需单独授权并复核反向变更。
+
+整树改写和旧版 `context/meta.json` 的处理见 [Reinit](#全量重建-reinit)。
 
 ### 新项目的写作规范
 
-正式文档沿用 Markdown、YAML 和 `document/v1`。在业务仓库先执行普通 `repository.inspect`，
-再单独发送 `{"capabilityVersion":2}` 作为 input。确认支持 `templates: 1` 后，按所需类型取一次模板。
+正式文档沿用 Markdown、YAML 和 `plugydown.context.document/v1`。在业务仓库先按 [Runtime 参考](src/skills/context/references/runtime.md)
+检查状态并独立协商规范 2。即使尚未 Init，也能按需取模板。
 
 ```json
 {"protocol":"plugydown.context.runtime","format":1,"capability":"knowledge.inspect","input":{"mode":"template","kind":"guide"}}
 ```
 
-`kind` 可选 domain、architecture、decision、guide、reference 或 reflection。
-新建文档时按 `pathPattern` 和 `frontMatter` 填入路径、身份和说明，按需声明来源与关系。
-把 `body` 接在头部之后，替换默认标题和全部 TODO，依据 `questions` 按锚点填写答案。
-原位升级保留原始路径和头部字节。必填 H2 以独立锚点识别，顺序固定，
-标题可翻译。每节在子标题之前要有实质正文，可追加业务章节和旧地址别名。全仓仅一个领域
-附加 `repositoryGuide`。每个域的 `ctx-tasks` 直达每篇子文档中有答案的显式标题。
+`kind` 可选 domain、architecture、decision、guide、reference 或 reflection。新建时将 `pathPattern` 的
+`context/` 映射到获准的候选根，填写 `frontMatter`。在 `body` 中替换默认标题和 TODO，按 `questions` 给出答案。
+必需 H2 的锚点独立有序，标题可翻译，保留旧别名。每个必需章节和任务目标在子标题前给出直属答案，表格或列表可独立成节。
+全仓恰有一个域附加 `repositoryGuide`，各域从 `ctx-tasks` 直达每篇子文档有答案的显式标题。
 
-模板与检查共用 `src/runtime/templates.ts`。协商成功后可省略 `spec`，显式指定时必须匹配。
-事务在开始时冻结写作规范。Init 严格检查全仓，Update 与 Prune 拒绝新增问题。
-普通 Update 还保护没有已知调用方的公开锚点。需要退役时通过单独授权的 Prune 审查去向。
-全仓预览会报告点名的外部 Markdown 指向已删除 Context 文件的链接，`supersedes` 不会重定向旧地址。
-Upgrade 对已授权选区从严。旧客户端未声明写作策略的请求沿用旧行为。需要跨客户端强制时，
-在业务 CI 另行检查全仓 `knowledge.inspect` 的全部页与错误数。结构合规不代表内容正确。
+模板和检查共用 `src/runtime/templates.ts`。协商后可省略 `spec`，指定时必须匹配。事务在开始时冻结策略。
+Init 与 Reinit 全仓严格检查。Update 与 Prune 拒绝新增或加重的错误，普通 Update 还保护无已知调用方的公开锚点。
+Upgrade 严格检查选区及必要路由。旧客户端省略写作策略时沿用兼容行为，不能以此绕开已选策略。
+
+需要统一检查时，在业务 CI 中读取全仓 `knowledge.inspect` 的全部页。分别核对 `summary.errors` 与
+`summary.advice`。宽范围或跨篇重叠提醒供复核，不阻断提交。内容和证据仍需独立审查。安装不会改动 CI。
+
+### 何时可以让代码接管说明
+
+Init 和 Reinit 先调查，再按[单条声明](src/skills/context/references/knowledge-quality.md)判断是否值得写。
+Init 只能依据现有证据还原知识。Reinit 还要用旧任务和例外检验新稿，保留没有替代的保障。
+从任务入口直读第一节，检查能否决定下一步、遇到什么条件要停、哪些源码变化会使答案失效。
+链接能打开也要核对它是否回答了所承诺的问题。结构检查通过不能替代这一步。
+内容审计与 Prune 预览在会话内列出依据和阻塞项。Update 可原位删除已核实的复述，保留公开地址。
+待下沉的约束先保留。由另获工程授权的主会话或开发者落实检查，验证正常输入、违规反例和实际修复提示后再复审。
+
+若退役正文会使某些实际路径退出全树覆盖，先用 `repository.inspect` 单独探测 `{"capabilityVersion":3}`，
+确认 `codeRetirements: 1`。按[示例](src/skills/context/references/examples.md)在 Deep Prune 开始时为每个原文档
+列出精确退出路径和替代文件。直接事实用 `restatement`，已验证的执行规则用 `enforced` 并附验证文件。
+同一路径的所有原文档都要解释。只改头部、仍由任意文档覆盖或未真正失去的路径不能申请退场。
+
+Runtime 校验归属、范围、文件和事务期间的指纹。它不执行项目脚本，也不能证明检查语义等价。
+由复核者检查实际结果及未覆盖的高风险例外。退场文件不再触发该文档的确认失配，持续保障交由业务检查负责。
 
 ## 章节与原位升级
 
-在安装了兼容插件的仓库里，可以直接提出以下两次请求。第二次请求应明确选定范围。
+| 查询或操作 | 指南 |
+|---|---|
+| 阅读章节、定位出链 | [阅读范围与分页](src/skills/context/references/reading.md) |
+| 查入链、核对旧节去向 | [升级盘点和候选比对](src/skills/context/references/upgrade.md)、[执行条件](src/commands/upgrade.md) |
+| 填写新文档、判断信息增量 | [写作](src/skills/context/references/writing.md)、[质量复核](src/skills/context/references/knowledge-quality.md) |
+| 核对请求、审批和中断现场 | [示例](src/skills/context/references/examples.md)、[事务](src/skills/context/references/transaction.md)、[恢复](src/skills/context/references/recovery.md) |
+| 比较整篇与按节读取 | [离线基准](#离线基准) |
 
-> 预览按 Context 推荐架构升级本仓库的现有文档。列出可安全调整的内容、需要判断的冲突、影响范围和预期效果，先不写入。
+全仓预览能报告已点名的外部 Markdown 指向已退役 Context 路径的断链。`supersedes` 不重定向旧链接。
 
-> 按刚才的计划升级我选定的域。保留原有文档身份、链接、决定和例外。完成校验并报告实际改动与剩余问题。
+消费端可在业务仓库根运行交付单元内的 `node "$UNIT/integrations/sections.mjs"` 做只读检查，
+在末尾追加 `AGENTS.md` 等明确路径。检查器报告断链、歧义和来源问题，单纯可读性建议不阻断。
 
-保留 format 1 和旧确认。域入口按问题路由，文档持有正文、证据和关系，章节按需派生。
-既有短文可继续读取。原位重组复用 Update 的候选、复核、审批和恢复，安装不改变知识树。
-旧格式请先单独授权 Migrate。首次 Init 与日常 Update 使用同一写法。
+### 核验更新
 
-- 从 `src/skills/context/references/runtime.md` 定位调用入口和能力协商。章节坐标见同目录 `reading.md`。
-- 原位计划见 `upgrade.md`，执行条件见 `src/commands/upgrade.md`。最小示例见 `writing.md`。
-- 完整请求响应与映射示例见 `examples.md`，事务和故障处理分别见 `transaction.md` 与 `recovery.md`。
-- 设计、兼容矩阵和基准结果见 `sections.md`。
-- 在仓库根构建后运行 `pnpm --filter @plugydown/context bench:sections` 可复现两套隔离样例。
-- 消费端以业务仓库为 cwd，运行交付单元内的 `node "$UNIT/integrations/sections.mjs"` 做可选只读检查。
-  可在末尾追加 `AGENTS.md` 等明确路径。检查器报告断链、歧义和来源问题，单纯可读性建议不阻断。
-  使用 `node "$UNIT/integrations/sections-demo.mjs"` 演练独立样例，业务仓库无需自带脚本。
+有旧活动事务时先保留现场，获准后用兼容版本处理。按目标平台及商城清单定位插件，核对发行提交和版本。
+从独立可信来源验证分发物或 Runtime 摘要，区分压缩包、目录清单与入口文件。
+例如用 `shasum -a 256 "$PLUGIN/runtime/context/main.mjs"` 核对入口。未验证下载和本地构建不能充当发行信任基准。
 
-升级消费端时，先处理旧活动事务。核对新发行提交和平台，按商城清单解析实际插件目录。
-独立核验可信来源给出的分发物或 Runtime SHA-256，例如用 `shasum -a 256 "$PLUGIN/runtime/context/main.mjs"`。
-按仓库既有配置同步固定完整发行提交（官方保留模板为 CONTEXT_DISTRIBUTION_REVISION）、插件版本和对应摘要，
-分清压缩包、目录清单与入口文件的摘要。不要从未验证的下载同时生成信任基准。CI 使用同一已核验版本的
-Runtime、角色、Schema 和模板，先跑原有确认检查与能力协商，按需启用链接检查。旧 CI 不发扩展请求。
-本地构建不能用作已发布版本的固定提交。安装后刷新会话，重查 hook 信任及仓库状态。
+按既有配置同步固定完整发行提交（保留模板中的 `CONTEXT_DISTRIBUTION_REVISION`）、版本和对应摘要。
+CI 复用同一已核验版本的 Runtime、角色、Schema 和模板。保留原确认门禁，协商后按需启用链接检查。
+旧 CI 不发送扩展请求。安装后刷新会话，复核 Hook 信任和仓库状态。
 
 ## 0.9 与确认保留
 
-0.9 继续使用 0.8 的 `format: 1` 和四字段确认文件，不需要迁移；0.8 客户端仍能读写。
+0.9 沿用 0.8 的 `format: 1` 和四字段确认文件，0.8 客户端仍能读写。
 普通 Update/Prune 只追加或保留记录。集中 `compact` 才能清理：活跃文档保留至多 10 条，
 已删除的文档 ID 留 1 条真实记录；自动维护在某个 ID 超过 20 条时批量触发。
 
@@ -191,7 +197,7 @@ git clone --single-branch --branch release-antigravity https://github.com/wh1teA
 git clone --single-branch --branch release-antigravity https://github.com/wh1teAlter/plugydown.git .agents/plugins/context
 ```
 
-在 Antigravity 中，六个显式命令以带插件前缀的 Skill 暴露：`/context-init`、`/context-update`、`/context-upgrade`、`/context-prune`、`/context-migrate`、`/context-compact`（默认配置 `disable-model-invocation: true`，仅由用户显式触发）；三个内部角色以原生后台 Subagent（`agents/*.md`，`mainAgent: false, subagent: true`）注册。升级先更新对应 checkout 或插件目录，再通过 `agy plugin list --json` 确认版本与安装路径生效。
+在 Antigravity 中，六个显式命令以带插件前缀的 Skill 暴露：`/context-init`、`/context-update`、`/context-upgrade`、`/context-prune`、`/context-reinit`、`/context-compact`（默认配置 `disable-model-invocation: true`，仅由用户显式触发）；三个内部角色以原生后台 Subagent（`agents/*.md`，`mainAgent: false, subagent: true`）注册。升级先更新对应 checkout 或插件目录，再通过 `agy plugin list --json` 确认版本与安装路径生效。
 
 OpenCode 1.x 使用业务仓库覆盖层，包含 `.opencode/` 与 `schemas/`。先取得分支：
 
@@ -243,32 +249,25 @@ Pi 原生支持 npm，但本产品保持私有源码包和 Git release 分支发
 | OpenCode | 从实际业务仓库根解析 `.opencode/runtime/context/main.mjs` |
 | Pi | 从宿主提供给模型的 Skill 文件路径解析 |
 
-调用 `node "<绝对 Runtime 路径>"` 时保持 cwd 为业务仓库根。不要假定 hooks 中的 `${PLUGIN_ROOT}` 等变量
-在普通 Skill 正文或任意 shell 中也会展开。Runtime 的调用入口见随 Skill 交付的 `references/runtime.md`，按主 Skill 路由选读操作指南。
-六个宿主在会话启动时从最近的 Git 仓库或工作树根目录发现 `context/`，在 Git 仓库外使用启动目录。
-Cursor 优先使用明确的工作目录。缺少工作目录时，仅有一个工作区根目录才自动查询，否则提示先选择工作区。
-发现知识库后只读查询一次 `knowledge.inspect` 的 `startup` 模式，在 4 KiB 内提供领域 ID 和简介。空间不足时先保留 ID，
-截断或分页时标记索引不完整。查询限时 1.5 秒，支持超时配置的宿主将 Hook 限时设为 3 秒。
-查询失败时按提示运行 `repository.inspect`。使用正式知识前仍须执行该检查。新仓库需主动运行 Init。
+可以从工作树子目录启动会话。调用 `node "<绝对 Runtime 路径>"` 时将 cwd 固定到业务仓库根。
+Hook 从最近的 Git 仓库或工作树根查找 `context/`，在 Git 仓库外使用启动目录。
+Cursor 缺少明确工作目录时，仅有一个工作区根才自动查询。不要假定 Hook 的 `${PLUGIN_ROOT}` 在普通 shell 或 Skill 正文中展开。
 
-Cursor 的模型与工具偏好仅作为说明；Antigravity 注册后台原生 Subagent 并声明模型档位与工具白名单，OpenCode 配置原生工具与权限，但两者均不强制限定候选目录。私有角色模式不创建
-独立 Agent，也不隔离模型或工具。各平台的授权、Recorder 与 Investigator 分工和 Main Assistant 最终批准规则相同。
+发现知识库后，Hook 只读调用一次 `knowledge.inspect` 的 `startup` 模式，在 4 KiB 内提供域 ID 和简介。
+空间不足时优先保留 ID 并标记索引不完整。查询限时 1.5 秒，支持超时配置的宿主将 Hook 限时设为 3 秒。
+使用正式知识前仍须执行 `repository.inspect`。即使返回 `ready`，来源也可能是 `unchecked`。
 
-在业务仓库中使用前：
+Cursor 的工具与模型偏好仅作说明。Antigravity 声明后台 Subagent 的模型档位与工具白名单，OpenCode 配置原生工具与权限。
+这些设置不能将写入限制到候选目录。私有角色由主助手切换职责，不创建独立 Agent，也不隔离工具或模型。
 
-- Node.js 24 或更高版本（Runtime 使用 PATH 中的 `node`）。Runtime 以仓库根为 cwd 运行，请在仓库根启动会话；
-- 把 `.scratch/` 加入 `.gitignore`——它保存事务临时态与本地 Feedback，不应入库；
-- `context/` 应当入库，它是知识本体；
-- 首次运行 `init` 建立知识树，此后在持久工程变化后运行 `update`。
+### 业务仓库准备与来源选择
 
-使用边界：
-
-- `code.paths` 只声明受版本控制的源。被 Git 忽略的文件（如构建产物）只存在于生成它的机器上：
-  别的 clone 要么没有它（证据损坏），要么字节不同（文档一直待复核）。monorepo 中声明 `packages/foo/src/**`，而不是包根；
-- 单次调用最多展开 10,000 个源文件、512 MiB；
-- Runtime 只证明字节与批准一致，无法证明复核真的发生——复核由工作流和 Investigator 审查保证；
-- `matched` 表示当前完整输入与一次确认一致，不能证明自然语言必然正确；
-- Update 不推进 repository 或 convergence baseline；确认不依赖分支、commit ID 或历史可达性。
+- PATH 中需有 Node.js 24+。将 `context/` 纳入版本控制，在 `.gitignore` 中忽略事务与反馈目录 `.scratch/`。
+- 所有写事务都需要真实 Git HEAD。空仓库获准后用 Init，日常同步用 Update，保留 repository 和 convergence 两类基线。
+- `code.paths` 绑定会使本文结论失效的受控源文件。优先精确路径，确需整组文件时才用通配符。
+  忽略的构建产物可能在其他工作副本缺失或字节不同。单次来源展开上限为 10,000 个文件、512 MiB。
+- [Prune](src/commands/prune.md) 对没有[代码去向](#何时可以让代码接管说明)的覆盖损失仍报 `PRUNE_COVERAGE_LOST`。单列 `evidencePaths` 无效。过时或缺失的来源声明由授权的 Update 修正。
+- `matched` 表示完整输入曾被确认，独立于分支、提交 ID 和历史可达性。结论是否仍然正确需核实。
 
 ## 普通 Git 协作与快速检查
 
@@ -292,20 +291,24 @@ merge driver、hook 或 AI 才能正确判断；不同文档更新不会再争�
 `exact_basis` 要求所有输入 matched；`content_guard` 允许已确认正文的来源单独漂移，但仍拒绝无效来源和
 第三正文。具体强度由业务仓库明确选择；本插件升级不自动改业务 CI。
 
-## 从 0.7 及更早版本迁移
+## 全量重建 Reinit
 
-新版本使用固定协议名加统一 format；旧 `/v1` 请求明确拒绝。先协调客户端和 CI 配对升级，并处理完旧
-Runtime 的活动事务。旧根部 `meta.json` 在 inspect 中显示 legacy，只能通过 Migrate 写入新格式。
+从 0.13 开始，旧账本转换命令、参数和导入策略已移除。旧请求会被拒绝，绝不转为重建。
+已用 `format: 1` 的仓库无需重建。只调整现有文档结构时优先选择 Upgrade。
 
-Migrate 要求显式选择 `import-trusted` 或 `reconfirm`，支持分页预览和 dry-run。前者原样导入旧元组，排除
-旧 `reviewRequired: true` 记录；后者不导入确认。迁移不重算旧摘要来冒充当前批准，不需要恢复已删除源码，
-不修改 Markdown 字节/路径/权限和既有基线。候选与旧入口在同一次事务切换中生效或恢复。
+1. 先请求“预览 Reinit，列出可能失效的链接和遗漏风险”。[命令](src/commands/reinit.md)要求先检查状态，再单独用
+   `repository.inspect` 的 `{"reinit":true}` 取齐清单。预览不写入、不恢复，也不建立 Git 证据。
+2. 核对外部调用方、独有经验、CI 和可恢复的原件。包括未提交与未跟踪内容，必要时经授权在仓库外做完整备份。
+   旧路径、ID 和锚点可能改变。没有可恢复原件、遇到未知数据、混合布局、冲突或其他运行时，先停下。
+3. 确认后可请求“按已审计划执行全仓 Reinit，复核旧知识的去向后再切换”。`transaction.begin` 使用
+   `command: "reinit"`、全仓 Deep、`authoring: {"policy":"init"}`，将 `data.reinit.planFingerprint`
+   作为 `reinitFingerprint`。预览后原树字节或权限改变须重新审查。演练需要单独授权。
+4. 按当前代码和测试独立起草，再检查旧树中的例外和经验。保留未被工程检查替代的判断，另列可修复的缺口。
+   复核全部新文档、来源和失效链接，按双指纹批准后切换。正式切换前原树保留，成功后的事务备份会清理。
 
-新旧入口并存、格式未知和损坏数据都不静默回退。发布新插件前须准备业务检查器，避免自动跟随发行分支的
-旧检查器误用新协议。本地源码更新不代表已发布，也不自动迁移任何仓库。
-
-首版按完整文档确认，无自动历史 GC、跨分支撤销系统或语义哈希。发现同字节的旧确认本身错误时，应纠正
-文档/来源并重新审查；仅删除本地记录不能保证其他分支不会带回它，不能宣称已完成全局撤销。
+当前格式保留不可变历史确认和已有 repository 基线，按新树重新建立 `init` 规模基线。每篇都按当前来源核对。
+旧版（0.7 及更早）唯一的 `context/meta.json` 只作安全识别，重建不导入旧确认或基线。
+需要原样保留旧文档并转换账本时，使用仍支持该流程的历史发行版。已有运行须用原兼容版本处理，不要手改锁或清单。
 
 ## 正式知识
 
@@ -333,27 +336,24 @@ context/
 └── locks/context-write/
 ```
 
-- `evidence/` 保存宿主收集、Runtime 严格验证的 Git 原始字节；
-- `runs/` 临时保存完整 candidate、必要 backup 和恢复 manifest；
-- `locks/context-write/` 是每仓库唯一写事务的原子目录锁；
-- `investigations/` 只在结果必须跨上下文或 resume 时保存短证据；
-- `feedback/` 保存尚未成功晋升或显式丢弃的可复用反馈。
+宿主采集 Git 原始证据。Runtime 校验后管理运行目录中的候选、备份和清单，以及每仓库唯一的写锁。
+锁不会因时间或 PID 自动失效。中断或恢复结果不确定时，保留现场和全部副本。
 
-安全终态自动清理对应 evidence、Investigation、run 和 lock；成功晋升或显式丢弃后清理 Feedback。只有
-可继续的中断或人工恢复保留现场。产品不删除 `.scratch/`、集合根或其他工具的 sibling。
+安全终态由 Runtime 清理本次 evidence、run 和 lock。宿主仅清理本次已完成的 Investigation，
+以及成功晋升或获准丢弃的 Feedback。保留 `.scratch/`、集合根和无关文件。
 
 ## 升级提醒的范围
 
 启动只分析有界域入口，超过 100 个域、128 KiB 域正文、索引不完整或存在写锁时不附加提示。
 无信号不能证明所有文档达标。六个宿主统一采用无状态 `additionalContext` 维护期提示（不写仓库、
 安装目录或用户数据文件），只在用户主动维护 Context 时核实，不打断无关任务。
-各端界面和审核条件见 `host-validation.md`。
+未看到提醒时，按[安装说明](#安装)核对宿主的加载路径、信任状态和重载要求。
 
 ## Runtime
 
 私有 Runtime 通过同一入口提供以下能力。
 
-- `repository.inspect`（旧版 `capabilities: true` 与独立新版 `capabilityVersion: 2` 探测）
+- `repository.inspect`（独立探测 `capabilities: true`、`capabilityVersion: 2` 或预览 `reinit: true`）
 - `knowledge.inspect`（启动 `startup`、按类型读取 `template` 和可分页 `check`）
 - `frontier.query`
 - `document.outline`、`section.read`、`section.references`
@@ -365,8 +365,9 @@ context/
 - `feedback.match`
 - `transaction`，action 仅为 `begin`、`validate`、`commit`、`resume`
 
-所有正式写入都先形成完整 candidate，经机械验证、语义复核和 fingerprint 绑定批准后，才以目录切换
-提交。Runtime 不调用模型，也不派生子进程。
+正式写入先验证完整候选，再按命令复核。内容变更需独立语义复核，Reinit 审查整棵新树，
+Compact 使用 `retention_review`。批准绑定候选和来源证据的两个指纹，Runtime 复验后才切换目录。
+Runtime 不调用模型或派生子进程，也不能证明复核已经发生。
 
 ## 开发
 
@@ -381,13 +382,24 @@ pnpm inspect
 pnpm verify:delivery
 ```
 
-构建后运行 `pnpm --silent --filter @plugydown/context run bench:prompts`，按六种分发物统计各任务的必读字节与估算 tokens。
-
 AAPlugin 是唯一 builder；`dist/` 只由其公共命令产生。
 
 `pnpm verify:delivery` 验证发布目录、角色引用、Runtime 0755 权限、许可证及六份真实 Runtime 的 JSON 响应。
 集成测试还覆盖 strict 兼容性、缺失 Contributor、角色冲突、扩展平台前后的旧平台字节和重复构建的字节/权限/报告。
-它们均不调用模型。宿主文档依据及本地会话验收步骤见 [宿主验收](./host-validation.md)；自动测试不代表真实宿主会话已通过。
+这些检查均不调用模型。宿主会话只有在实际运行并核实结果后才能标为通过。
+
+### 离线基准
+
+在仓库根完成 `pnpm build` 后运行以下命令。
+
+| 命令 | 衡量内容 |
+|---|---|
+| `pnpm --filter @plugydown/context bench:prompts` | 六宿主各路由的必读文件、UTF-8 字节及估算 tokens。每个文件只计一次，总字节除以三向上取整，不含动态 Brief、Runtime 响应或额外选读 |
+| `pnpm --filter @plugydown/context bench:sections` | 在隔离样例中比较整篇和按节读取的响应成本，回放原位升级、章节映射和中断处理 |
+
+`core` 计主 Skill 和宿主头部，`start` 加上 Runtime 参考。`preflight` 计入命令和检查指南，
+`required` 为写操作补计事务指南，`deep` 再计入所需的角色和写作材料。
+消费端也可运行 `node "$UNIT/integrations/sections-demo.mjs"` 回放章节样例。两项基准都不调用模型。
 
 ## License
 

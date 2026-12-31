@@ -10,6 +10,23 @@ import { diagnostic, RuntimeFault, sha256 } from './protocol.js'
 import { compactJson, compareCodeUnits } from './stable-json.js'
 import { PLACEHOLDER_DESCRIPTION, PLACEHOLDER_TITLE, REPOSITORY_GUIDE, REQUIRED_SECTIONS } from './templates.js'
 
+// 跨文档重复片段检出的最小共享十词片段数。
+export const MIN_SHARED_SHINGLES = 8
+// 跳过在过多文档中普遍出现的模板短语，避免倒排组合放大。
+const MAX_SHINGLE_DOCS = 50
+// 提醒消息中直接列出的重叠文档上限，其余折叠计数。
+const MAX_REPORTED_PEERS = 5
+
+/** 跨文档内容重叠事实，供结构复核提醒与增长候选共用。 */
+export interface DocumentOverlap {
+  /** 按码元升序排列的两篇重叠文档身份。 */
+  readonly pair: readonly [string, string]
+  /** 共享的十词正文片段数量。 */
+  readonly sharedShingles: number
+  /** 共享的长代码块数量（归一化后至少 80 UTF-8 字节）。 */
+  readonly sharedCodeBlocks: number
+}
+
 /** 诊断中的目标摘要用于区分存量与新增问题，避免暴露外部链接。 */
 interface Finding extends JsonObject {
   documentId: string
@@ -76,7 +93,7 @@ export function sectionFindings(doc: ContextDocument, view: Markdown): Finding[]
   if (!first?.title || first.title === PLACEHOLDER_TITLE || /^(?:todo|tbd)$/i.test(first.title)
     || first.level !== 1 || view.sections.some(s => s !== first && s.level === 1)
     || !view.content.some(offset => offset >= first.headingByte && offset < first.directEndByte)) {
-    issues.push(issue(doc, 'TITLE_INVALID', 'Replace the placeholder and provide one H1 followed by a short introduction.'))
+    issues.push(issue(doc, 'TITLE_INVALID', 'Start with one non-placeholder H1 and give a direct answer before the next heading.'))
   }
   // 任意显式锚点重名都会破坏稳定定位。
   const ambiguous = new Set<string>()
@@ -100,7 +117,7 @@ export function sectionFindings(doc: ContextDocument, view: Markdown): Finding[]
       issues.push(issue(doc, 'SECTION_ORDER', 'Use distinct H2 sections in template order.', anchor, section.startByte))
     previous = Math.max(previous, section.startByte)
     if (!hasAnswer(view, section))
-      issues.push(issue(doc, 'SECTION_EMPTY', 'Add substantive content directly below this heading.', anchor, section.startByte))
+      issues.push(issue(doc, 'SECTION_EMPTY', 'Give a direct answer before the next heading. A filled table or list is sufficient.', anchor, section.startByte))
   }
   // 全仓指南允许放在任意位置，但必须独占领域中的二级标题。
   if (view.targets.has(REPOSITORY_GUIDE) && !ambiguous.has(REPOSITORY_GUIDE)) {
@@ -108,11 +125,90 @@ export function sectionFindings(doc: ContextDocument, view: Markdown): Finding[]
     if (doc.kind !== 'domain' || !guide || REQUIRED_SECTIONS.domain.some(([name]) => view.targets.get(name) === guide))
       issues.push(issue(doc, 'GUIDE_INVALID', 'Place the repository guide on its own Domain H2.', REPOSITORY_GUIDE))
     else if (!hasAnswer(view, guide))
-      issues.push(issue(doc, 'SECTION_EMPTY', 'Explain the repository development rules.', REPOSITORY_GUIDE, guide.startByte))
+      issues.push(issue(doc, 'SECTION_EMPTY', 'Give the shared development checks or link to their instructions here.', REPOSITORY_GUIDE, guide.startByte))
   }
   if (doc.relations.requires.length > 4 || doc.codePaths.some(p => p.endsWith('/**')))
-    issues.push(issue(doc, 'REVIEW_SCOPE', 'Review broad source coverage and strong prerequisites.'))
+    issues.push(issue(doc, 'REVIEW_SCOPE', 'Review broad code.paths coverage or the number of requires entries.'))
   return issues
+}
+
+/**
+ * 利用倒排索引在当前知识图中检出跨文档重复的正文片段与长代码块。
+ * @param graph - 当前正式或候选知识图。
+ * @param index - 启用了正文画像的 Markdown 解析缓存。
+ * @returns 按文档对稳定排序的重叠事实列表，不可解析的文档安全跳过。
+ * @throws 非 Markdown 解析类的意外错误继续传播。
+ * @remarks 供只读规范检查与增长分析复用，不修改文件或阻断提交。
+ */
+export function findDocumentOverlaps(graph: KnowledgeGraph, index: MarkdownIndex): readonly DocumentOverlap[] {
+  // 正文十词片段到文档身份列表的倒排索引。
+  const shingleOwners = new Map<string, string[]>()
+  // 归一化长代码块到文档身份列表的倒排索引。
+  const codeOwners = new Map<string, string[]>()
+
+  for (const id of [...graph.documents.keys()].sort(compareCodeUnits)) {
+    // 当前参与倒排建索引的文档。
+    const doc = graph.documents.get(id)!
+    let view: Markdown
+    try {
+      view = index.view(doc)
+    }
+    catch (error) {
+      if (error instanceof RuntimeFault && error.code === 'MARKDOWN_PARSE_FAILED')
+        continue
+      throw error
+    }
+    if (!view.profile)
+      continue
+    for (const shingle of view.profile.proseShingles) {
+      const owners = shingleOwners.get(shingle)
+      if (owners)
+        owners.push(id)
+      else
+        shingleOwners.set(shingle, [id])
+    }
+    for (const block of view.profile.codeBlocks) {
+      const owners = codeOwners.get(block)
+      if (owners)
+        owners.push(id)
+      else
+        codeOwners.set(block, [id])
+    }
+  }
+
+  // 按有序文档对聚合的共享正文片段和长代码块计数。
+  const counts = new Map<string, { pair: readonly [string, string], sharedShingles: number, sharedCodeBlocks: number }>()
+  /** 为一组有序文档身份登记两两共享计数。 */
+  const record = (owners: readonly string[], field: 'sharedShingles' | 'sharedCodeBlocks'): void => {
+    if (owners.length < 2 || owners.length > MAX_SHINGLE_DOCS)
+      return
+    for (let left = 0; left < owners.length; left++) {
+      for (let right = left + 1; right < owners.length; right++) {
+        const pair: readonly [string, string] = [owners[left]!, owners[right]!]
+        const key = `${pair[0]}\0${pair[1]}`
+        const entry = counts.get(key)
+        if (entry) {
+          entry[field]++
+        }
+        else {
+          counts.set(key, {
+            pair,
+            sharedShingles: field === 'sharedShingles' ? 1 : 0,
+            sharedCodeBlocks: field === 'sharedCodeBlocks' ? 1 : 0,
+          })
+        }
+      }
+    }
+  }
+
+  for (const owners of shingleOwners.values())
+    record(owners, 'sharedShingles')
+  for (const owners of codeOwners.values())
+    record(owners, 'sharedCodeBlocks')
+
+  return [...counts.values()]
+    .filter(item => item.sharedShingles >= MIN_SHARED_SHINGLES || item.sharedCodeBlocks > 0)
+    .sort((left, right) => compareCodeUnits(left.pair[0], right.pair[0]) || compareCodeUnits(left.pair[1], right.pair[1]))
 }
 
 /** 逐个解析链接，不递归跟随文档或加载远端。 */
@@ -220,9 +316,39 @@ export async function inspectWriting(root: string, graph: KnowledgeGraph, ids: r
     const target = owner === doc ? '' : doc.id
     const outside = route?.linked.has(doc.id)
     const guidance = outside
-      ? 'Preserve the existing link and expose it under ctx-tasks.'
-      : 'Add a direct link to an explicit heading under ctx-tasks.'
+      ? 'Keep the existing link. Add a route under ctx-tasks to an explicit heading with a direct answer.'
+      : 'Link from ctx-tasks to an explicit heading with a direct answer.'
     findings.push(issue(owner, outside ? 'ROUTE_OUTSIDE_TASKS' : 'DOCUMENT_UNREACHABLE', [target, guidance].filter(Boolean).join(' '), 'ctx-tasks', 0, target))
+  }
+  // 跨文档重复片段提示只对选定文档发出非阻断提醒，不扩大检查计数或写入授权。
+  const peerOverlaps = new Map<string, string[]>()
+  for (const overlap of findDocumentOverlaps(graph, index)) {
+    const [left, right] = overlap.pair
+    if (selected.has(left)) {
+      const list = peerOverlaps.get(left) ?? []
+      list.push(right)
+      peerOverlaps.set(left, list)
+    }
+    if (selected.has(right)) {
+      const list = peerOverlaps.get(right) ?? []
+      list.push(left)
+      peerOverlaps.set(right, list)
+    }
+  }
+  for (const [id, peers] of peerOverlaps) {
+    // 按码元排序保证提醒文案与目标摘要完全确定。
+    const sorted = [...new Set(peers)].sort(compareCodeUnits)
+    // 展示前若干重叠文档并在超出时折叠计数。
+    const preview = sorted.slice(0, MAX_REPORTED_PEERS).join(', ')
+      + (sorted.length > MAX_REPORTED_PEERS ? ` (+${sorted.length - MAX_REPORTED_PEERS} more)` : '')
+    findings.push(issue(
+      graph.documents.get(id)!,
+      'REVIEW_DUPLICATION',
+      `Text or code overlaps with ${preview}. Check whether these documents repeat the same claim.`,
+      '',
+      0,
+      sorted.join(','),
+    ))
   }
   // 全仓入口缺失归入独立问题，避免随机挑选责任域。
   if (repository && guides.length !== 1) {

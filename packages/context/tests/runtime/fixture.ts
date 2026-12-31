@@ -240,7 +240,7 @@ export async function writeMeta(
   options: {
     /** 夹具中固定的全仓 Git 基线对象 ID。 */
     readonly baselineRevision?: string
-    /** 仅历史迁移测试显式选择旧布局。 */
+    /** 仅在旧布局识别和重建测试中显式选择旧入口。 */
     readonly legacy?: boolean
     /** 由 Init/Prune 建立的规模基线，Update/Repair 应保留。 */
     readonly convergence?: boolean
@@ -340,7 +340,7 @@ export async function writeMeta(
 export async function writeContext(root: string, documents: readonly FixtureDocument[], options: {
   /** 夹具中固定的全仓 Git 基线对象 ID。 */
   readonly baselineRevision?: string
-  /** 仅历史迁移测试显式选择旧布局。 */
+  /** 仅在旧布局识别和重建测试中显式选择旧入口。 */
   readonly legacy?: boolean
   /** 由 Init/Prune 建立的规模基线，Update/Repair 应保留。 */
   readonly convergence?: boolean
@@ -365,7 +365,7 @@ export async function createRepository(options: {
   readonly git?: boolean
   /** 夹具中固定的全仓 Git 基线对象 ID。 */
   readonly baselineRevision?: string
-  /** 仅历史迁移测试显式选择旧布局。 */
+  /** 仅在旧布局识别和重建测试中显式选择旧入口。 */
   readonly legacy?: boolean
 } = {}): Promise<string> {
   // 当前测试拥有的隔离仓库根目录，由测试清理钩子回收。

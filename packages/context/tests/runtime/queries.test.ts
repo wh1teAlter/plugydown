@@ -230,6 +230,47 @@ describe('read queries', () => {
     expect(JSON.stringify(pageTwo.data?.candidates)).toContain('fragmented')
   })
 
+  it('surfaces cross-document repeated prose and shared code blocks in growth.measure without duplicating exact matches', async () => {
+    const { relations: _relations, codePaths: _codePaths, ...guideBase } = SERVICE_GUIDE
+    // 两篇正文不同但重复声明同一规则段和共享代码块的文档。
+    const repeatedRule = '仓库不提供源码生成工具，新建插件须先复用已验证骨架再运行 bun run plugin:add 登记成员清单。'
+    const sharedCode = 'export function registerPlugin(layer: string, id: string): string {\n  return [\'plugins\', layer, id].join(\'/\')\n}'
+    const firstDoc = {
+      ...guideBase,
+      id: 'service.alpha',
+      relativePath: 'service/manual/alpha.md',
+      body: `# Alpha\n\nAlpha owns lifecycle setup.\n\n${repeatedRule}\n\n\`\`\`ts\n${sharedCode}\n\`\`\`\n`,
+    }
+    const secondDoc = {
+      ...guideBase,
+      id: 'service.beta',
+      relativePath: 'service/manual/beta.md',
+      body: `# Beta\n\nBeta owns validation flow.\n\n${repeatedRule}\n\n\`\`\`ts\n${sharedCode}\n\`\`\`\n`,
+    }
+    // 两篇完全同正文的文档只应产生一条整篇重复候选，不重复输出局部重叠候选。
+    const exactCopy = { ...firstDoc, id: 'service.alpha-copy', relativePath: 'service/manual/alpha-copy.md' }
+    const root = await createRepository({ documents: [SERVICE_DOMAIN, firstDoc, secondDoc, exactCopy] })
+    roots.push(root)
+
+    const measured = await call(root, 'growth.measure', {})
+    expect(measured.status).toBe('success')
+    const duplicates = (measured.data?.candidates as Array<Record<string, unknown>>).filter(item => item.kind === 'duplicate')
+    expect(duplicates).toContainEqual({
+      kind: 'duplicate',
+      documentIds: ['service.alpha', 'service.alpha-copy'],
+      reasons: [expect.stringMatching(/\bbody\b/i)],
+    })
+    // 整篇完全相同的文档对不能再生成第二条局部重复候选。
+    expect(duplicates.filter(item => JSON.stringify(item.documentIds) === JSON.stringify(['service.alpha', 'service.alpha-copy']))).toHaveLength(1)
+    // 这段正文有 36 个词元，产生 27 个不同的十词片段。另有一个完整共享代码块。
+    const overlap = duplicates.find(item => JSON.stringify(item.documentIds) === JSON.stringify(['service.alpha', 'service.beta']))
+    expect(overlap?.reasons).toHaveLength(2)
+    expect(overlap?.reasons).toEqual(expect.arrayContaining([
+      expect.stringMatching(/\b1\b.+\bcode\b/i),
+      expect.stringMatching(/\b27\b.+\btoken\b/i),
+    ]))
+  })
+
   it('matches temporary Feedback and formal Reflection deterministically without score, promotion, or writes', async () => {
     // 当前测试拥有的隔离仓库根目录，由测试清理钩子回收。
     const root = await ready()

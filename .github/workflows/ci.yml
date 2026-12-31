@@ -22,21 +22,11 @@ jobs:
         with:
           node-version: 24.x
       - run: pnpm install --frozen-lockfile
+      - run: pnpm verify:products
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm build
+      - run: pnpm verify:reproducibility
       - run: pnpm validate
-      - name: Two consecutive builds produce identical artifacts and reports
-        run: |
-          snapshot() {
-            node packages/context/scripts/verify-delivery.ts --snapshot
-            pnpm --silent --filter @plugydown/context run inspect
-          }
-          snapshot > first.txt
-          pnpm build
-          snapshot > second.txt
-          diff first.txt second.txt
-      - name: Verify all six release units and execute their shipped Runtime
-        run: pnpm verify:delivery
+      - run: pnpm verify:delivery
 

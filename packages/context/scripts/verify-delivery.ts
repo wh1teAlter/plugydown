@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import { parse } from 'yaml'
+import { snapshot } from '../../../scripts/snapshot.ts'
 import deliveries from '../delivery.json' with { type: 'json' }
 import pkg from '../package.json' with { type: 'json' }
 import runtimeSchema from '../public/schemas/runtime.schema.json' with { type: 'json' }
 import { verifyPrompts } from './prompts.ts'
+
+export { snapshot }
 
 // 交付验收要求完整保留的三种内部角色身份。
 const roleIds = ['investigator', 'recorder', 'reflector']
@@ -19,52 +21,11 @@ const conforms = new Ajv2020({ strict: true }).compile(runtimeSchema)
 // 交付验收使用的 Runtime 请求协议标识。
 const protocol = 'plugydown.context.runtime'
 
-/**
- * 只读生成交付目录的文件内容与权限快照，拒绝链接和特殊文件。
- *
- * @param root - 待生成快照的交付目录根路径。
- * @returns 以交付相对路径为键的权限位和内容哈希映射。
- * @throws 发现符号链接或特殊文件触发断言失败；读取错误继续抛出。
- * @remarks 调用阶段：aaplugin build 完成后的交付验收；只读访问已构建产物。
- */
-export async function snapshot(root: string): Promise<Record<string, {
-  /** 文件的 POSIX 权限位，仅保留低九位。 */
-  mode: number
-  /** 文件原始字节的 SHA-256 指纹。 */
-  sha256: string
-}>> {
-  // 以交付相对路径为键的权限和内容哈希快照。
-  const entries: Record<string, {
-    /** 文件的 POSIX 权限位，仅保留低九位。 */
-    mode: number
-    /** 文件原始字节的 SHA-256 指纹。 */
-    sha256: string
-  }> = {}
-  /** 递归收集交付目录中的文件，按稳定相对路径保存快照。 */
-  async function walk(directory: string): Promise<void> {
-    for (const name of (await fs.readdir(path.join(root, directory))).sort()) {
-      // 当前文件相对所属根目录的稳定路径。
-      const relative = path.posix.join(directory, name)
-      // 当前受检文件的实际路径，仅用于内部读写操作。
-      const file = path.join(root, relative)
-      // 通过 lstat 取得的文件类型、权限和大小，避免隐式跟随链接。
-      const info = await fs.lstat(file)
-      assert(!info.isSymbolicLink(), `Unexpected symlink: ${relative}`)
-      if (info.isDirectory()) {
-        await walk(relative)
-      }
-      else {
-        assert(info.isFile(), `Unexpected special file: ${relative}`)
-        entries[relative] = { mode: info.mode & 0o777, sha256: createHash('sha256').update(await fs.readFile(file)).digest('hex') }
-      }
-    }
-  }
-  await walk('')
-  return entries
-}
-
 /** 在业务仓库 cwd 启动已构建 Runtime，验证唯一响应且限制进程时间和输出大小。 */
-function request(file: string, cwd: string, capability = 'repository.inspect', input: object = {}): Promise<unknown> {
+function request(file: string, cwd: string, capability = 'repository.inspect', input: object = {}, action?: 'begin' | 'validate'): Promise<unknown> {
+  // 同时核对发送给交付入口的请求和实际响应。
+  const payload = { protocol, format: 1, capability, input, ...(action && { action }) }
+  assert(conforms(payload), JSON.stringify(conforms.errors))
   return new Promise((resolve, reject) => {
     // 当前目录下的实际子路径或受控启动的子进程。
     const child = execFile(process.execPath, [file], { cwd, timeout: 10_000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
@@ -83,8 +44,49 @@ function request(file: string, cwd: string, capability = 'repository.inspect', i
         reject(error)
       }
     })
-    child.stdin!.end(JSON.stringify({ protocol, format: 1, capability, input }))
+    child.stdin!.end(JSON.stringify(payload))
   })
+}
+
+/** 用固定测试证据调用交付后的事务入口，验证代码去向可用且演练不切换正式树。 */
+async function rehearseRetirement(main: string, root: string): Promise<void> {
+  // 在已通过 Spec 2 检查的样本中加入可直接查到的配置事实。
+  const file = 'demo/domain.md'
+  const original = await fs.readFile(path.join(root, 'context', file), 'utf8')
+  await fs.writeFile(path.join(root, 'options.json'), '{"retries":2}\n')
+  await fs.writeFile(path.join(root, 'context', file), original
+    .replace('kind: domain', 'kind: domain\ncode:\n  paths: [options.json]')
+    .replace('# Development', '# Development\nRetries default to two.'))
+  const before = await snapshot(path.join(root, 'context'))
+  // 固定 Git 证据仅用于隔离夹具，交付验证不访问开发仓库的 Git。
+  const gitEvidencePath = '.scratch/evidence/retirement'
+  const evidence = path.join(root, gitEvidencePath)
+  const head = 'a'.repeat(40)
+  await fs.mkdir(path.join(root, '.git'))
+  await fs.mkdir(evidence, { recursive: true })
+  await fs.writeFile(path.join(evidence, 'head.txt'), `${head}\n`)
+  await fs.writeFile(path.join(evidence, 'mid-operation.json'), '{"active":false}')
+  await fs.writeFile(path.join(evidence, 'status.bin'), `# branch.oid ${head}\0# branch.head main\0`)
+  const result = await request(main, root, 'transaction', {
+    command: 'prune',
+    mode: 'deep',
+    authoring: { policy: 'maintain' },
+    dryRun: true,
+    scope: { kind: 'documents', ids: ['demo'] },
+    gitEvidencePath,
+    evidencePaths: [],
+    codeRetirements: [{ documentId: 'demo', basis: 'restatement', releasedPaths: ['options.json'], replacementPaths: ['options.json'] }],
+  }, 'begin')
+  assert.partialDeepStrictEqual(result, { status: 'success', data: { outcome: 'staged' } })
+  const { runId, candidatePath } = (result as { data: { runId: string, candidatePath: string } }).data
+  assert.equal(candidatePath, `.scratch/runs/${runId}/candidate/context`)
+  await fs.writeFile(path.join(root, candidatePath, file), original)
+  assert.partialDeepStrictEqual(await request(main, root, 'transaction', { runId }, 'validate'), {
+    status: 'dry_run',
+    data: { outcome: 'validated' },
+  })
+  assert.deepEqual(await snapshot(path.join(root, 'context')), before)
+  await assert.rejects(fs.stat(path.join(root, '.scratch/runs', runId)), { code: 'ENOENT' })
 }
 
 /** 若本机 PATH 存在 agy CLI，则执行官方严格校验；缺失时显式报告跳过而不破坏离线 CI。 */
@@ -236,7 +238,7 @@ export async function verifyDelivery(packageRoot: string, platform: keyof typeof
       timeout: 3,
     }])
     // 所有转换后的命令 Skill 均带插件前缀并禁止模型隐式误触发。
-    for (const command of ['compact', 'init', 'migrate', 'prune', 'update', 'upgrade']) {
+    for (const command of ['compact', 'init', 'prune', 'reinit', 'update', 'upgrade']) {
       // 当前命令转换后的 Antigravity Skill 正文。
       const skillText = await fs.readFile(path.join(unit, `skills/context-${command}/SKILL.md`), 'utf8')
       // 当前命令转换后的 Antigravity Skill front matter。
@@ -289,6 +291,11 @@ export async function verifyDelivery(packageRoot: string, platform: keyof typeof
       meta: { state: 'absent', layout: 'absent' },
     },
   })
+  // 新增探测不能把新字段泄漏给验证封闭响应的旧客户端。
+  assert.partialDeepStrictEqual(await request(main, businessRoot, 'repository.inspect', { capabilityVersion: 3 }), {
+    status: 'success',
+    data: { capabilities: { codeRetirements: 1, recommendedSpec: 2, pluginVersion: pkg.version } },
+  })
   // 空仓库也必须能在 Init 前按类型读取模板。
   assert.partialDeepStrictEqual(await request(main, businessRoot, 'knowledge.inspect', { mode: 'template', kind: 'guide' }), {
     status: 'success',
@@ -324,8 +331,19 @@ export async function verifyDelivery(packageRoot: string, platform: keyof typeof
       'Verify invalid inputs are rejected.',
       '',
     ].join('\n'))
+    // 独立探测必须从每个交付单元读取实际正式树，预览不能创建运行现场。
+    const original = await snapshot(sample)
+    const preview = await request(main, sample, 'repository.inspect', { reinit: true })
+    assert.partialDeepStrictEqual(preview, {
+      status: 'success',
+      data: { reinit: { documentCount: 1, items: [{ documentId: 'demo', kind: 'domain', path: 'context/demo/domain.md' }] } },
+    })
+    assert.match((preview as { data: { reinit: { planFingerprint: string } } }).data.reinit.planFingerprint, /^[a-f0-9]{64}$/)
+    assert.deepEqual(await snapshot(sample), original)
+    assert.deepEqual(await fs.readdir(sample), ['context'])
     const result = await request(main, sample, 'knowledge.inspect', { mode: 'check', scope: { kind: 'repository' } })
     assert.partialDeepStrictEqual(result, { status: 'success', data: { summary: { repositoryStatus: 'current', documents: 1 } } })
+    await rehearseRetirement(main, sample)
   }
   finally {
     await fs.rm(sample, { recursive: true, force: true })

@@ -16,8 +16,6 @@ export const METADATA_ROOT = `${CONTEXT_ROOT}/${METADATA_DIRECTORY}`
 export const METADATA_MANIFEST_PATH = `${METADATA_ROOT}/manifest.json`
 // 按文档及内容身份保存不可变确认记录的目录。
 export const CONFIRMATIONS_ROOT = `${METADATA_ROOT}/confirmations`
-// 仅供旧入口及显式迁移使用的历史账本位置。
-export const LEGACY_META_PATH = `${CONTEXT_ROOT}/meta.json`
 // 业务仓库中的临时工作目录，不能作为正式知识。
 export const SCRATCH_ROOT = '.scratch'
 // 宿主收集的 Git 原始证据所在集合。
@@ -366,7 +364,7 @@ export type MetadataLayout = 'absent' | 'legacy' | 'current' | 'incomplete'
  * @param contextPath - 正式或候选 Context 的仓库相对路径。
  * @returns 当前布局；不存在 Context 时为 absent，存在但无入口时为 incomplete。
  * @throws 路径不安全、入口冲突或新元数据目录不合法时抛出 RuntimeFault。
- * @remarks 调用阶段：新格式读取或迁移资格检查；只读，不创建入口或回退覆盖。
+ * @remarks 调用阶段：新格式读取或重建资格检查；只读，不创建入口或回退覆盖。
  */
 export async function inspectMetadataLayout(root: string, contextPath = CONTEXT_ROOT): Promise<MetadataLayout> {
   // 入口必须处于实际存在的普通 Context 目录内。
@@ -575,6 +573,19 @@ export async function readTree(root: string, treePath: string, maximumFileBytes 
 export async function fingerprintTree(root: string, treePath: string, canonicalRoot = CONTEXT_ROOT): Promise<string> {
   // 当前文档或交付单元实际包含的文件快照。
   const files = await readTree(root, treePath, MAX_JSON_TEXT_BYTES)
+  return treeFingerprint(files, treePath, canonicalRoot)
+}
+
+/**
+ * 使用同一次受控采样的文件计算规范指纹，避免重建预览混用两轮权限与内容。
+ * @param files - readTree 返回的有序原始文件。
+ * @param treePath - 本轮采样的实际目录。
+ * @param canonicalRoot - 比较不同副本时共用的目录名。
+ * @returns 不含权限位的规范路径与字节摘要。
+ * @throws 合法采样下不主动抛错。
+ * @remarks 用于只读快照和事务重验。
+ */
+export function treeFingerprint(files: readonly TreeFile[], treePath: string, canonicalRoot = CONTEXT_ROOT): string {
   // 从实际路径转换为规范相对路径时移除的前缀。
   const prefix = `${treePath}/`
   return sha256(compactJson(files.map(file => ({

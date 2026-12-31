@@ -64,7 +64,7 @@ describe('upgrade review and compatibility', () => {
       ...plain.data,
       capabilities: { sections: 1, upgradePreview: 1 },
     })
-    for (const input of [{ capabilityVersion: 1 }, { capabilityVersion: 2, capabilities: true }, { capabilityVersion: 2, migration: true }])
+    for (const input of [{ capabilityVersion: 1 }, { capabilityVersion: 2, capabilities: true }, { capabilityVersion: 2, reinit: true }])
       expect((await call(root, 'repository.inspect', input)).status).toBe('failed')
     // 分发物的实际客户端入口。
     const modulePath = '../../public/integrations/sections.mjs'
@@ -80,7 +80,7 @@ describe('upgrade review and compatibility', () => {
     expect(outlineOrFrontier(Array.of, discover((_: string, input: JsonObject) => input.capabilities ? negotiated : plain), guide.id)).toEqual(['document.outline', { documentId: guide.id }, {}])
     rejection.diagnostics[0]!.code = 'REPOSITORY_IO_FAILED'
     expect(() => discover(send)).toThrow('REPOSITORY_IO_FAILED')
-    expect((await call(root, 'repository.inspect', { capabilities: true, migration: true })).status).toBe('failed')
+    expect((await call(root, 'repository.inspect', { capabilities: true, reinit: true })).status).toBe('failed')
   })
 
   it('routes absent, invalid and legacy before attempting content review', async () => {
@@ -89,27 +89,11 @@ describe('upgrade review and compatibility', () => {
     roots.push(absent)
     expect((await call(absent, 'repository.inspect', {})).data?.context).toMatchObject({ state: 'absent' })
     expect((await call(absent, 'upgrade.preview', plan)).status).toBe('failed')
-    // 只能先迁移的旧布局。
-    const root = await ready(true)
-    // 用于验证历史原文的目标。
+    // 旧入口只有全量重建可写，原位升级不得接管。
+    const oldRoot = await ready(true)
+    expect((await call(oldRoot, 'upgrade.preview', plan)).diagnostics?.[0]?.code).toBe('LEGACY_CONTEXT')
+    const root = await ready()
     const file = path.join(root, 'context', guide.relativePath)
-    // 格式迁移必须原样保留的字节。
-    const original = await fs.readFile(file)
-    expect((await call(root, 'upgrade.preview', plan)).diagnostics?.[0]?.code).toBe('MIGRATION_REQUIRED')
-    // 模拟迁移所需的宿主证据。
-    const gitEvidencePath = await writeGitEvidence(root)
-    // 由正式迁移事务转换历史依据。
-    const run = await transactionCall(root, 'begin', { command: 'migrate', mode: 'deep', dryRun: false, migrationStrategy: 'import-trusted', scope: { kind: 'repository' }, gitEvidencePath, evidencePaths: [] })
-    // 仅批准当前迁移。
-    const runId = run.data!.runId
-    // 已校验候选及来源指纹。
-    const validated = await transactionCall(root, 'validate', { runId })
-    const { candidateFingerprint, sourceEvidenceFingerprint } = validated.data!
-    // 模拟转换审阅通过后的结果。
-    const commit = await transactionCall(root, 'commit', { runId, approval: { approved: true, summary: 'Simulated conversion review', candidateFingerprint, sourceEvidenceFingerprint } })
-    expect(commit.status).toBe('success')
-    expect(await fs.readFile(file)).toEqual(original)
-    expect((await call(root, 'repository.inspect', {})).data?.context).toMatchObject({ state: 'ready' })
     expect((await call(root, 'upgrade.preview', plan)).data?.summary).toMatchObject({ errors: 0 })
     await fs.writeFile(file, '# Invalid')
     expect((await call(root, 'repository.inspect', {})).data?.context).toMatchObject({ state: 'invalid' })
@@ -188,7 +172,14 @@ describe('upgrade review and compatibility', () => {
     // 正式树始终保留不变。
     const tree = await fingerprintTree(root, 'context')
     const { input, target, candidate } = await staged(root)
+    // 两种预览失败均不得接管运行、重建候选或清理证据。
+    const scratch = await fingerprintTree(root, '.scratch')
     expect((await call(root, 'upgrade.preview', plan)).diagnostics?.[0]?.code).toBe('PREVIEW_ACTIVE_RUN')
+    const wrongRun = { ...input, runId: '00000000-0000-4000-8000-000000000001' }
+    expect((await call(root, 'upgrade.preview', wrongRun)).diagnostics?.[0]?.code).toBe('PREVIEW_RUN_INVALID')
+    expect(await fingerprintTree(root, '.scratch')).toBe(scratch)
+    expect(await fingerprintTree(root, 'context')).toBe(tree)
+    expect((await call(root, 'repository.inspect', {})).data?.activeRun).toMatchObject({ runId: input.runId, phase: 'staged' })
     await fs.appendFile(target, '\n[proof](../../../src/retry.ts)\n')
     expect((await call(root, 'upgrade.preview', input)).data?.summary).toMatchObject({ changed: 1, errors: 1 })
     // 仅调位置/标题层级而正文和公开锚点不变时自动匹配，无需手填样板 decisions。

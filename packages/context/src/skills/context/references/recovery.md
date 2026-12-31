@@ -2,48 +2,42 @@
 
 ## Preconditions
 
-Inspect before continuing. A read-only request stops at diagnosis. Resume can complete a switch or restore a
-backup, so verify authority, the run identity, command, scope and compatible installation before acting.
-Never relabel old locks or transaction formats. A missing role, a stale session summary or a branch name
-cannot grant authority. No lock expires by time or PID.
+Inspect first. Read-only work ends at diagnosis. Resume may switch trees or restore a backup.
+Verify original authority, runId, command, scope and compatible Runtime. No lock expires by time or PID.
+Never relabel a lock or run. Branch names, summaries and missing roles grant no authority.
 
-Resume with the original compatible Runtime. A run reported as update may be an Upgrade application.
-Recover the reviewed plan and frozen policy from the authorized handoff before editing or approving.
-Never add a policy to a legacy run, downgrade an upgrade to ordinary maintenance or use a new begin to resume.
-If the original grant or review context is missing, report the gap and preserve the run.
+Unknown commands require the original compatible Runtime. Reinit requires the original rebuild grant and plan. An update run can be Upgrade apply. Recover the reviewed plan and frozen policy before editing or approving.
+Never add or weaken a policy or substitute begin for resume. Preserve the run if grant or review context is missing.
 
 ## Decision Table
 
 | Observation | Required action |
 |---|---|
-| Transport failure | Stop and report. Preserve any established or uncertain run. If none was established, remove only your unused evidence or Investigation leaf |
-| active_run or activeRun | Reuse the existing runId with transaction action resume under the original authorization. Follow its returned phase |
-| staged | Continue only authorized candidate editing. Compact permits no edits. Recheck scope and evidence |
-| migration_staged | Validate the historical conversion without edits |
-| candidate_edit_required | Correct only permitted inputs and validate. Never edit managed files or a Compact candidate |
-| candidate_stale | Validate and review again. For a changed Compact basis follow the restart rule below |
-| approval_mismatch | Review and approve the current pair only |
-| ready_for_review | Load the original workflow and [Transaction](transaction.md). Require semantic_review or the specific retention_review |
-| snapshot_stale | Old run cleaned. Refresh plan, authority and Git evidence before restarting |
-| no_change, abandoned or validated with dry_run | Terminal. No formal change. A cleaned run cannot resume |
-| committed or candidate_completed | Verify live fingerprint, structure and applicable confirmation results before reporting completion |
-| backup_restored | Report the failed write and restored original. Migrate remains legacy |
-| mechanical_failure | Inspect diagnostics and repository state before any new request |
-| Corrupt ownership, manualRecoveryRequired, manual_recovery or no_trusted_copy | Stop new writes. Preserve every copy, evidence, Investigation, run and lock for human recovery |
+| Transport failure | Preserve established or uncertain runs. Only if none was established remove your unused evidence or Investigation |
+| active_run or activeRun | Only with original authority, resume the original runId. Follow the observed phase |
+| staged | Recheck scope and evidence. Only authorized Recorder edits. Compact validates without edits |
+| candidate_edit_required | Correct only allowed inputs and validate. Never edit managed files or Compact candidates |
+| candidate_stale | Validate and review again. See Compact exception below |
+| approval_mismatch | Review the current pair under the original command before new approval |
+| ready_for_review | Reload the workflow and [Transaction](transaction.md). Require semantic_review or Compact retention_review |
+| snapshot_stale | Run cleaned. Refresh authority, evidence and plan |
+| no_change, abandoned or validated with dry_run | Terminal without formal change. No resume |
+| committed or candidate_completed | Check live fingerprint, structure and applicable confirmations |
+| backup_restored | Report failed write and restored original. Verify the original layout |
+| mechanical_failure | Inspect diagnostics and state before retry |
+| Corrupt ownership, manualRecoveryRequired, manual_recovery or no_trusted_copy | Stop writes. Preserve all copies, evidence, Investigation, run and lock for human recovery |
 
 ## Boundaries
 
-Resume with the original runId. Add disposition=abandon only with explicit authority, before switching,
-for a staged or validated run with a fresh live snapshot and no backup. Never delete
-`.scratch/locks/context-write/` or `.scratch/runs/<runId>/` yourself. Preserve unknown siblings and all collection roots.
+Use `resume` with the original runId. Set `disposition=abandon` only with explicit authority before switching,
+in staged or validated phase, with a fresh live snapshot and no backup.
+Never delete `.scratch/locks/context-write/`, `.scratch/runs/<runId>/`, unknown siblings or collection roots.
 
-A changed Compact basis can leave the lock held on candidate_edit_required or candidate_stale.
-Never edit that candidate or start a competing run. If safe abandonment is authorized, confirm
-abandoned and inspect again before replanning. Otherwise preserve the run and report the blocker.
+Compact basis drift can keep the lock on candidate_edit_required or candidate_stale. Never edit that candidate or start a competing run.
+Confirm abandoned and reinspect before replanning. Without safe authorized abandonment preserve the run and report the blocker.
 
-On a continuable run keep its evidence and review material. At a safe terminal outcome Runtime removes its owned
-run, lock and evidence leaf. The host removes only its own finished Investigation and successfully promoted or
-explicitly discarded Feedback.
+Keep evidence and review material for continuable runs. At safe terminal outcomes Runtime cleans its run, lock and evidence.
+The host removes only finished Investigations and successfully promoted or explicitly discarded Feedback it owns.
 
 ## Output
 

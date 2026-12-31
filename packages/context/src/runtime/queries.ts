@@ -12,10 +12,11 @@ import type {
 } from './protocol.js'
 import type { JsonObject, JsonValue } from './stable-json.js'
 import { Buffer } from 'node:buffer'
+import { findDocumentOverlaps, MIN_SHARED_SHINGLES } from './authoring.js'
 import { checkConfirmations, currentConfirmation, readConfirmationStore, selectDocumentIds } from './confirmation.js'
 import { bodyFingerprint } from './document.js'
 import { documentMetadata, graphMetrics, loadKnowledge, requiresClosure } from './graph.js'
-import { planLegacyMigration } from './migration.js'
+import { MarkdownIndex } from './markdown.js'
 import {
   decodeCursor,
   diagnostic,
@@ -28,6 +29,7 @@ import {
   runtimeResponse,
   sha256,
 } from './protocol.js'
+import { reinitFingerprint, reinitSource } from './reinit.js'
 import {
   assertSourcePattern,
   declarationMatches,
@@ -49,7 +51,7 @@ import { compactJson, compareCodeUnits } from './stable-json.js'
 import { WRITING_SPEC } from './templates.js'
 
 // 检查活动事务时认可的工作流命令集合。
-const TRANSACTION_COMMANDS = new Set(['init', 'update', 'prune', 'migrate', 'compact'])
+const TRANSACTION_COMMANDS = new Set(['init', 'update', 'prune', 'reinit', 'compact'])
 // 检查活动事务时认可的持久阶段集合。
 const TRANSACTION_PHASES = new Set(['staged', 'validated', 'committing', 'committed', 'restored', 'recovery_required', 'failed'])
 
@@ -91,25 +93,25 @@ async function activeRun(root: string): Promise<{
   if (lock.state === 'absent')
     return { diagnostics: [] }
   if (lock.state === 'corrupt')
-    return { diagnostics: [diagnostic('WRITE_LOCK_INVALID', 'The Context write lock owner is invalid.', 'warning', LOCK_ROOT)] }
+    return { diagnostics: [diagnostic('WRITE_LOCK_INVALID', 'Invalid write lock owner. Stop writes and preserve the lock and all copies.', 'warning', LOCK_ROOT)] }
   // 当前事务持久清单的仓库相对路径。
   const manifestPath = `${RUNS_ROOT}/${lock.runId}/manifest.json`
   try {
     // 已解析的事务阶段、冻结输入和恢复事实。
     const manifest = JSON.parse(await readUtf8File(root, manifestPath, MAX_JSON_TEXT_BYTES)) as unknown
     if (typeof manifest !== 'object' || manifest === null || Array.isArray(manifest))
-      return { diagnostics: [diagnostic('ACTIVE_RUN_INVALID', 'The active transaction manifest is invalid.', 'warning', manifestPath)] }
+      return { diagnostics: [diagnostic('ACTIVE_RUN_INVALID', 'Invalid transaction manifest. Stop writes and preserve the run.', 'warning', manifestPath)] }
     // 从当前对象取得、尚待类型与内容校验的字段值。
     const value = manifest as Record<string, unknown>
     if (value.kind !== 'plugydown.context.transaction' || value.format !== FORMAT || value.runId !== lock.runId || typeof value.command !== 'string' || !TRANSACTION_COMMANDS.has(value.command)
       || typeof value.phase !== 'string' || !TRANSACTION_PHASES.has(value.phase)) {
-      return { diagnostics: [diagnostic('ACTIVE_RUN_INVALID', 'The active transaction manifest identity is invalid.', 'warning', manifestPath)] }
+      return { diagnostics: [diagnostic('ACTIVE_RUN_INVALID', 'Invalid transaction identity or phase. Stop writes and preserve the run.', 'warning', manifestPath)] }
     }
     return { value: { runId: lock.runId, command: value.command, phase: value.phase }, diagnostics: [] }
   }
   catch (error) {
     if (error instanceof RuntimeFault || error instanceof SyntaxError)
-      return { diagnostics: [diagnostic('ACTIVE_RUN_INVALID', 'The active transaction could not be inspected safely.', 'warning', LOCK_ROOT)] }
+      return { diagnostics: [diagnostic('ACTIVE_RUN_INVALID', 'Cannot safely inspect the transaction. Stop writes and preserve the run.', 'warning', LOCK_ROOT)] }
     throw error
   }
 }
@@ -138,7 +140,7 @@ export async function confirmationRetention(root: string): Promise<RuntimeRespon
 }
 
 /**
- * 检查 Context、账本和活动事务；按需返回选中文档状态或分页修复计划。
+ * 检查 Context、账本和活动事务；按需返回选中文档状态或分页重建清单。
  *
  * @param root - 业务仓库根目录。
  * @param request - 当前能力的请求；除入口解析函数外应已通过协议校验。
@@ -160,13 +162,16 @@ export async function repositoryInspect(root: string, request: RuntimeRequest): 
     layout = 'invalid'
   }
   if (layout === 'legacy' && input.selectedDocumentIds !== undefined)
-    throw new RuntimeFault('MIGRATION_REQUIRED', 'Migrate legacy Context before checking current confirmations.')
-  // 显式请求时生成的只读历史迁移计划。
-  const plan = input.migration === true ? await planLegacyMigration(root) : undefined
-  // 本次读取的知识快照，后续判断以该快照为准。
-  const graph = plan?.graph ?? await loadKnowledge(root, undefined, { ...(layout === 'legacy' ? { legacy: true as const } : {}), sourcePolicy: 'formal-only' })
-  // 当前工作树的事务锁和活动运行提示。
+    throw new RuntimeFault('LEGACY_CONTEXT', 'Legacy Context has no current confirmation store. Preview Reinit.')
+  // 重建预览不能接管已有运行或在不确定的锁状态下规划。
   const active = await activeRun(root)
+  if (input.reinit && (active.value || active.diagnostics.length))
+    throw new RuntimeFault('PREVIEW_ACTIVE_RUN', 'Preserve the run and inspect the write lock before previewing Reinit.')
+  const graph = input.reinit
+    ? await reinitSource(root)
+    : await loadKnowledge(root, undefined, { ...(layout === 'legacy' ? { legacy: true as const } : {}), sourcePolicy: 'formal-only' })
+  if (input.reinit && ((layout !== 'current' && layout !== 'legacy') || (layout === 'current') !== Boolean(graph.metadata)))
+    throw new RuntimeFault('FORMAL_CONTEXT_CONFLICT', 'Context layout changed during inspection. Restart the preview.')
   // 显式选择的文档确认结果，缺省不读取来源。
   const checked = input.selectedDocumentIds !== undefined && layout === 'current'
     ? await checkConfirmations(root, input.selectedDocumentIds)
@@ -175,8 +180,11 @@ export async function repositoryInspect(root: string, request: RuntimeRequest): 
   const store = layout === 'current' && graph.formalState === 'ready' ? await readConfirmationStore(root, FORMAT) : undefined
   // 包括确认文件在内的 Context 整树摘要。
   const contextFingerprint = graph.contextFingerprint ?? 'formal:absent'
-  // 绑定当前能力附加状态的游标摘要。
-  const stateFingerprint = sha256(compactJson({ snapshot: checked?.snapshotFingerprint ?? null, active: active.value ?? null, plan: plan?.planFingerprint ?? null }))
+  // 重建页共用同一原树与权限快照，旧探测的响应和游标不变。
+  const plan = input.reinit ? await reinitFingerprint(root, contextFingerprint) : undefined
+  if (plan && (await readLockOwner(root)).state !== 'absent')
+    throw new RuntimeFault('PREVIEW_ACTIVE_RUN', 'The write lock changed during Reinit preview.')
+  const stateFingerprint = sha256(compactJson({ snapshot: checked?.snapshotFingerprint ?? null, active: active.value ?? null, plan: plan ?? null }))
   // 与本次输入和快照匹配的续读位置。
   const position = decodeCursor(request.cursor, request.capability, request.input, contextFingerprint, stateFingerprint)
   // 将下一位置绑定到同一完整快照的续读令牌。
@@ -185,21 +193,32 @@ export async function repositoryInspect(root: string, request: RuntimeRequest): 
   const response = (items: readonly JsonObject[], cursor?: string): RuntimeResponse => runtimeResponse('repository.inspect', cursor === undefined ? 'success' : 'incomplete', {
     data: {
       ...(input.capabilities ? { capabilities: { sections: 1, upgradePreview: 1 } } : {}),
-      ...(input.capabilityVersion === 2 ? { capabilities: { sections: 1, upgradePreview: 1, knowledgeInspect: 1, templates: 1, recommendedSpec: WRITING_SPEC, authoring: [WRITING_SPEC], pluginVersion: VIEW_VERSION } } : {}),
-      context: { state: layout === 'legacy' ? 'legacy' : graph.formalState, sourceState: checked?.graph.sourceState ?? graph.sourceState, ...(graph.contextFingerprint === undefined ? {} : { fingerprint: graph.contextFingerprint }) },
+      ...(input.capabilityVersion && { capabilities: {
+        sections: 1,
+        upgradePreview: 1,
+        knowledgeInspect: 1,
+        templates: 1,
+        recommendedSpec: WRITING_SPEC,
+        authoring: [WRITING_SPEC],
+        pluginVersion: VIEW_VERSION,
+        ...(input.capabilityVersion === 3 && { codeRetirements: 1 }),
+      } }),
+      context: { state: layout === 'legacy' && graph.formalState === 'ready' ? 'legacy' : graph.formalState, sourceState: checked?.graph.sourceState ?? graph.sourceState, ...(graph.contextFingerprint === undefined ? {} : { fingerprint: graph.contextFingerprint }) },
       meta: { state: graph.metaState, layout },
       ...(graph.formalState === 'absent' ? {} : { counts: { ...graph.counts } }),
       ...(store === undefined ? {} : { confirmationCount: store.count }),
       ...(active.value === undefined ? {} : { activeRun: active.value }),
       ...(plan === undefined
         ? input.selectedDocumentIds === undefined ? {} : { selected: [...items] }
-        : { migration: { eligible: plan.eligible, strategy: plan.strategy, documentCount: plan.items.length, importCount: plan.records.size, planFingerprint: plan.planFingerprint, items: [...items] } }),
+        : { reinit: { documentCount: graph.documents.size, planFingerprint: plan, items: [...items] } }),
     },
     ...(cursor === undefined ? {} : { cursor }),
-    diagnostics: [...issueDiagnostics(graph), ...active.diagnostics, ...(layout === 'legacy' ? [diagnostic('MIGRATION_REQUIRED', 'Use explicit migration before current-format maintenance.', 'warning', 'context/meta.json')] : [])],
+    diagnostics: [...issueDiagnostics(graph), ...active.diagnostics, ...(layout === 'legacy' && graph.formalState === 'ready' ? [diagnostic('LEGACY_CONTEXT', 'Legacy Context. Reinit rebuilds Markdown without importing the ledger. Use an earlier compatible release to preserve it.', 'warning', 'context/meta.json')] : [])],
   })
   // 按稳定顺序排列的完整分页条目集合。
-  const stream = plan?.items ?? checked?.items.map(item => ({ ...item, reasons: [...item.reasons] })) ?? []
+  const stream = plan
+    ? [...graph.documents.values()].map(doc => ({ documentId: doc.id, path: doc.path, kind: doc.kind }))
+    : checked?.items.map(item => ({ ...item, reasons: [...item.reasons] })) ?? []
   // 在响应预算内可公开的当前结果页。
   const page = paginate(stream, position, resolvedBudget(request), { response, cursor: cursorFor })
   return response(page.items, page.nextPosition === undefined ? undefined : cursorFor(page.nextPosition))
@@ -521,9 +540,31 @@ function growthCandidates(graph: KnowledgeGraph): readonly JsonObject[] {
     ids.push(document.id)
     duplicates.set(key, ids)
   }
+  // 已被整篇指纹完全相同命中的有序文档对，避免再输出一条局部重叠重复候选。
+  const exactPairs = new Set<string>()
   for (const ids of duplicates.values()) {
-    if (ids.length > 1)
-      candidates.push({ kind: 'duplicate', documentIds: ids.sort(compareCodeUnits), reasons: ['same kind and identical normalized body'] })
+    if (ids.length > 1) {
+      const sorted = ids.sort(compareCodeUnits)
+      candidates.push({ kind: 'duplicate', documentIds: sorted, reasons: ['same kind and identical normalized body'] })
+      for (let left = 0; left < sorted.length; left++) {
+        for (let right = left + 1; right < sorted.length; right++)
+          exactPairs.add(`${sorted[left]!}\0${sorted[right]!}`)
+      }
+    }
+  }
+  // 复用正文与长代码块重叠分析，补足整篇哈希抓不到的跨文档重复规则线索。
+  const markdownIndex = new MarkdownIndex(graph, true)
+  for (const overlap of findDocumentOverlaps(graph, markdownIndex)) {
+    const pairKey = `${overlap.pair[0]}\0${overlap.pair[1]}`
+    if (exactPairs.has(pairKey))
+      continue
+    // 按重叠维度汇总可读的复核理由，不把相似度当作删除授权。
+    const reasons: string[] = []
+    if (overlap.sharedCodeBlocks > 0)
+      reasons.push(`shares ${overlap.sharedCodeBlocks} normalized code block${overlap.sharedCodeBlocks === 1 ? '' : 's'}`)
+    if (overlap.sharedShingles >= MIN_SHARED_SHINGLES)
+      reasons.push(`shares ${overlap.sharedShingles} distinct normalized prose token sequences`)
+    candidates.push({ kind: 'duplicate', documentIds: [...overlap.pair], reasons })
   }
   for (const [domainId, domain] of graph.domains) {
     // 领域中规模较小、可评估是否合并的文档集合。
@@ -732,7 +773,7 @@ async function matchSources(root: string, graph: KnowledgeGraph): Promise<{
       // 当前协议对象需要校验的业务字段集合。
       const fields = feedbackSections(source)
       if (fields === undefined)
-        throw new RuntimeFault('FEEDBACK_FORMAT_INVALID', 'Feedback Markdown does not use the fixed short structure.', FEEDBACK_ROOT)
+        throw new RuntimeFault('FEEDBACK_FORMAT_INVALID', 'Use the five Feedback H1 headings in roles.md order, each with nonempty content.', FEEDBACK_ROOT)
       // 由反馈字段计算的合法文件身份，用于校验文件名。
       const expected = suggestedFeedbackId(fields)
       if (entry.name !== `${expected}.md`)

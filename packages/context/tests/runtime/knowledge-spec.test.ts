@@ -2,6 +2,8 @@ import type { FixtureDocument } from './fixture.js'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { parseDocument } from '../../src/runtime/document.js'
+import { parseMarkdown } from '../../src/runtime/markdown.js'
 import { fingerprintTree } from '../../src/runtime/repository.js'
 import { call, CLIENT_DOMAIN, createRepository, documentSource, removeRepository, SERVICE_DOMAIN, SERVICE_GUIDE, transactionCall, writeGitEvidence } from './fixture.js'
 
@@ -74,6 +76,10 @@ describe('knowledge specification 2', () => {
       authoring: [2],
       pluginVersion: expect.any(String),
     })
+    // 新版协商沿用规范 2，旧探测和默认响应不扩展。
+    const current = await call(root, 'repository.inspect', { capabilityVersion: 3 })
+    expect(current.data?.capabilities).toMatchObject({ codeRetirements: 1, recommendedSpec: 2, authoring: [2] })
+    expect((await call(root, 'repository.inspect', { capabilityVersion: 3, reinit: true })).status).toBe('failed')
     for (const input of [{ mode: 'probe' }, { ...check, spec: 1 }, { mode: 'startup', runId: 'bad' }, { ...check, scope: { kind: 'paths', paths: ['src'] } }, { ...check, path: 'foreign' }])
       expect((await call(root, 'knowledge.inspect', input)).status).toBe('failed')
     expect((await call(root, 'knowledge.inspect', { mode: 'startup' }, { budget: { items: 1 } })).status).toBe('failed')
@@ -125,13 +131,120 @@ describe('knowledge specification 2', () => {
     expect(await call(root, 'knowledge.inspect', { ...check, spec: 2 })).toEqual(result)
   })
 
+  it.each(['init', 'reinit'])('replays a decision, the linked answer and source drift during %s', async (command) => {
+    // Init 的取消边界来自仓库政策。Reinit 的同一边界仅存在于原指南。
+    const root = await repository(command === 'reinit' ? [linked, guide] : undefined)
+    if (command === 'init')
+      await fs.writeFile(path.join(root, 'AGENTS.md'), 'Reject cancelled requests first.\n')
+    await fs.writeFile(path.join(root, 'package.json'), '{"scripts":{"retry":"node src/retry.ts"}}\n')
+    // 完整的重建预览和 Init 各自使用独立的真实协议分支。
+    const preview = command === 'reinit' ? (await call(root, 'repository.inspect', { reinit: true })).data!.reinit : undefined
+    const begun = await transactionCall(root, 'begin', {
+      command,
+      scope: check.scope,
+      mode: 'deep',
+      dryRun: false,
+      authoring: { policy: 'init' },
+      ...(preview && { reinitFingerprint: (preview as { planFingerprint: string }).planFingerprint }),
+      gitEvidencePath: await writeGitEvidence(root),
+      evidencePaths: [],
+    })
+    expect(begun.data?.outcome).toBe('staged')
+    // 只使用当前事务返回的运行身份和候选位置。
+    const runId = String(begun.data!.runId)
+    const dir = path.join(root, String(begun.data!.candidatePath))
+    expect(await fs.readdir(dir)).toEqual([])
+    await fs.mkdir(path.join(dir, 'service/manual'), { recursive: true })
+    // 目标有内容但答非所问，停止条件只剩在验收节，命令定义未绑定，结构检查仍可通过。
+    const draft = guide.body.replace('Reject cancelled requests first.', 'Run pnpm retry for transient failures.')
+    // 入口和目标都取自本轮候选，Reinit 正式树仍含旧答案。
+    const entry = path.join(dir, linked.relativePath)
+    const file = path.join(dir, guide.relativePath)
+    await fs.writeFile(entry, documentSource({ ...linked, body: linked.body.replace('#old', '#ctx-evidence') }))
+    await fs.writeFile(file, documentSource({ ...guide, body: draft }))
+    expect((await call(root, 'knowledge.inspect', { ...check, runId })).data?.summary).toMatchObject({ conforming: 2, errors: 0 })
+
+    // 除命令定义外，Init 的政策文件也会改变正确答案。
+    const bindings = ['src/retry.ts', 'package.json', ...(command === 'init' ? ['AGENTS.md'] : [])]
+    /** 夹具用明确任务预期模拟复核者，产品 Runtime 不推断自然语言。 */
+    async function replay() {
+      // 只在此阶段对照政策或旧树，不能用旧指南替候选作答。
+      const original = await fs.readFile(path.join(root, command === 'init' ? 'AGENTS.md' : `context/${guide.relativePath}`), 'utf8')
+      expect(original).toContain('Reject cancelled requests first.')
+      // 用生产解析器取得本次草稿绑定的文件与直属内容。
+      const parsed = parseDocument(`context/${guide.relativePath}`, await fs.readFile(file, 'utf8'))
+      if (!parsed.ok)
+        throw new Error('Expected a readable candidate.')
+      const view = parseMarkdown(parsed.document.rawBody)
+      // 按领域入口实际承诺的目标定位答案。
+      const link = parseMarkdown(await fs.readFile(entry, 'utf8')).links.find(item => item.href.startsWith('manual/retry.md#'))!
+      /** 只取标题直属文本，不能用同篇其他节的答案冒充目标节可用。 */
+      function direct(anchor: string) {
+        const target = view.targets.get(anchor)
+        if (!target || target === 'block')
+          throw new Error('Expected an unambiguous heading.')
+        return view.bytes.toString('utf8', target.headingEndByte, target.directEndByte)
+      }
+      return {
+        decision: direct('ctx-procedure').includes('Reject cancelled requests first.'),
+        destination: direct(link.href.split('#')[1]!).includes('pnpm retry'),
+        source: bindings.every(binding => parsed.document.codePaths.includes(binding)),
+      }
+    }
+    expect(await replay()).toEqual({ decision: false, destination: false, source: false })
+    // 退回同一候选补齐唯一答案与来源，再按最新验证结果批准。
+    await fs.writeFile(entry, documentSource(linked))
+    await fs.writeFile(file, documentSource({
+      ...guide,
+      body: draft.replace('Run pnpm', 'Reject cancelled requests first. Run pnpm'),
+      codePaths: bindings,
+    }))
+    expect(await replay()).toEqual({ decision: true, destination: true, source: true })
+    // 复核与批准绑定派生确认后的最新快照。
+    const validated = await transactionCall(root, 'validate', { runId })
+    expect(validated.data?.outcome).toBe('ready_for_review')
+    const { candidateFingerprint, sourceEvidenceFingerprint } = validated.data!
+    const checked = await call(root, 'knowledge.inspect', { ...check, runId })
+    expect(checked.data?.candidateFingerprint).toBe(candidateFingerprint)
+    expect(await replay()).toEqual({ decision: true, destination: true, source: true })
+    const approval = { approved: true, candidateFingerprint, sourceEvidenceFingerprint, summary: 'Replayed the validated fixture.' }
+    expect((await transactionCall(root, 'commit', { runId, approval })).data?.outcome).toBe('committed')
+    const answer = await call(root, 'section.read', { documentId: guide.id, anchors: ['old'], mode: 'direct' })
+    expect(answer.data?.items).toMatchObject([{ text: expect.stringContaining('Reject cancelled requests first. Run pnpm retry') }])
+    // 每次只改变一个来源，分开验证手工约束和命令改名都能触发失配。
+    if (command === 'init') {
+      await fs.writeFile(path.join(root, 'AGENTS.md'), 'Reject cancelled or paused requests.\n')
+      const policyDrift = await call(root, 'confirmation.check', { scope: check.scope, explain: true })
+      expect(policyDrift.data?.items).toMatchObject([{ confirmationState: 'matched' }, { documentId: guide.id, reasons: ['SOURCE_BASIS_CHANGED'] }])
+      await fs.writeFile(path.join(root, 'AGENTS.md'), 'Reject cancelled requests first.\n')
+    }
+    expect((await call(root, 'confirmation.check', { scope: check.scope })).data?.summary).toMatchObject({ matched: 2 })
+    await fs.writeFile(path.join(root, 'package.json'), '{"scripts":{"retry-now":"node src/retry.ts"}}\n')
+    const drift = await call(root, 'confirmation.check', { scope: check.scope, explain: true })
+    expect(drift.data?.items).toMatchObject([{ confirmationState: 'matched' }, { documentId: guide.id, reasons: ['SOURCE_BASIS_CHANGED'] }])
+  })
+
   it('round trips every template on absent Context and rejects placeholders, reordered or combined roles', async () => {
     const root = await repository()
-    for (const kind of ['domain', 'architecture', 'decision', 'guide', 'reference', 'reflection'] as const) {
+    // 独立锁定规范 2 发布过的地址和顺序，模板与检查器共用的定义不能自行证明兼容性。
+    const published = {
+      domain: ['ctx-scope', 'ctx-tasks'],
+      architecture: ['ctx-mechanism', 'ctx-invariants', 'ctx-evidence'],
+      decision: ['ctx-decision', 'ctx-rationale', 'ctx-boundary'],
+      guide: ['ctx-applicability', 'ctx-procedure', 'ctx-acceptance', 'ctx-evidence'],
+      reference: ['ctx-scope', 'ctx-contract', 'ctx-evidence'],
+      reflection: ['ctx-trigger', 'ctx-pattern', 'ctx-cause', 'ctx-correction', 'ctx-boundary'],
+    } satisfies Record<FixtureDocument['kind'], string[]>
+    for (const kind of Object.keys(published) as (keyof typeof published)[]) {
       // 只用公开请求取得骨架，测试不依赖内部规则表。
       const input = { mode: 'template', kind }
       const response = await call(root, 'knowledge.inspect', input)
       expect(response.data).toMatchObject({ kind, spec: 2 })
+      expect([...String(response.data!.body).matchAll(/<a id="([^"]+)"><\/a>/g)].map(match => match[1])).toEqual(published[kind])
+      if (kind === 'domain')
+        expect(response.data!.repositoryGuide).toContain('<a id="ctx-repo-guide"></a>')
+      else
+        expect(response.data).not.toHaveProperty('repositoryGuide')
       const skeleton = String(response.data!.body) + (kind === 'domain' ? `\n${response.data!.repositoryGuide}` : '')
       const category = ['architecture', 'decision'].includes(kind) ? 'design' : kind === 'reflection' ? 'reflections' : 'manual'
       const file = `${category}/example.md`
@@ -163,6 +276,16 @@ describe('knowledge specification 2', () => {
     for (const extra of [{ kind: 'unknown' }, { spec: 1 }, { scope: check.scope }, { runId: 'bad' }])
       expect((await call(root, 'knowledge.inspect', { mode: 'template', spec: 2, kind: 'domain', ...extra })).status).toBe('failed')
     expect(await fs.readdir(root)).not.toContain('.scratch')
+  })
+
+  it.each([
+    '- Stop on cancellation.\n- Retry transient failures only.',
+    '| Result | Action |\n|---|---|\n| Cancelled | Stop |\n| Timeout | Retry |',
+  ])('accepts a direct task answer before a subsection without a lead-in (%s)', async (answer) => {
+    // 旧别名指向该 H2，表格或列表自身必须同时满足章节与路由检查。
+    const body = guide.body.replace('Reject cancelled requests first.', `${answer}\n\n### Details\nCheck the test.`)
+    const result = await report([linked, { ...guide, body }])
+    expect(result.summary).toMatchObject({ errors: 0, advice: 0, repositoryStatus: 'current' })
   })
 
   it('blocks empty routed answers and borrowing a child paragraph to fill its parent', async () => {
@@ -494,5 +617,59 @@ describe('knowledge specification 2', () => {
     await fs.writeFile(path.join(dir, domain.relativePath), documentSource(linked))
     expect((await approve(root, runId)).status).toBe('success')
     expect((await call(root, 'knowledge.inspect', check)).data?.summary).toMatchObject({ repositoryStatus: 'partial', needsUpgrade: 1 })
+  })
+
+  it('reports non-blocking advisory warnings for cross-document duplication without penalizing tables, code examples or long docs', async () => {
+    // 合法的大型路由表、协议示例与长文档不应仅因表面形态触发结构提醒。
+    const codeSnippet = `export function examplePipeline(input: string): string {\n${'  // example implementation line showing a runnable flow\n'.repeat(42)}  return input.trim()\n}`
+    const codeDoc: FixtureDocument = {
+      ...guide,
+      id: 'service.code-doc',
+      relativePath: 'service/manual/code-doc.md',
+      body: guide.body.replace('Reject cancelled requests first.', `Keep rules concrete.\n\n\`\`\`ts\n${codeSnippet}\n\`\`\``),
+    }
+    const tableRows = Array.from({ length: 42 }, (_, index) => `| rule-${String(index).padStart(2, '0')} | Distinct contract input or edge case entry ${index} with explicit failure detail |`).join('\n')
+    const tableDoc: FixtureDocument = {
+      ...guide,
+      id: 'service.table-doc',
+      relativePath: 'service/manual/table-doc.md',
+      kind: 'reference',
+      body: `# Reference\n\nInput matrix.\n\n<a id="ctx-scope"></a>\n## Scope\nAll packages.\n\n<a id="ctx-contract"></a>\n## Inputs and limits\n\n| Case | Behavior |\n|---|---|\n${tableRows}\n\n<a id="ctx-evidence"></a>\n## Evidence\nSee [retry](../../../src/retry.ts).\n`,
+    }
+    // 构造跨文档共享重复正文片段与共享长代码块的文档对。
+    const repeatedRule = '仓库不提供源码生成工具，新建插件须先复用已验证骨架再运行 bun run plugin:add 登记成员清单并核对双锁。'
+    const sharedCode = 'export function sharedHelper(value: number): number {\n  return value > 0 ? value + 1 : 0\n}'
+    const overlappingDoc: FixtureDocument = {
+      ...guide,
+      id: 'service.overlap',
+      relativePath: 'service/manual/overlap.md',
+      body: guide.body.replace('Reject cancelled requests first.', `${repeatedRule}\n\n\`\`\`ts\n${sharedCode}\n\`\`\`\n\n${Array.from({ length: 200 }, (_, index) => `Unique rule note ${index} covering edge case ${index * 7} with distinct verification steps.`).join('\n\n')}`),
+    }
+    const largeDomain: FixtureDocument = {
+      ...domain,
+      body: `${domain.body}\n${repeatedRule}\n\n\`\`\`ts\n${sharedCode}\n\`\`\`\n\n| Task | Entry | Note |\n|---|---|---|\n| Code | [Code](manual/code-doc.md#old) | ok |\n| Table | [Table](manual/table-doc.md#ctx-contract) | ok |\n| Overlap | [Overlap](manual/overlap.md#old) | ok |\n`,
+    }
+
+    const root = await repository([largeDomain, codeDoc, tableDoc, overlappingDoc])
+    const full = await call(root, 'knowledge.inspect', check)
+    expect(full.data?.summary).toMatchObject({ documents: 4, conforming: 4, errors: 0, advice: 2, repositoryStatus: 'current' })
+    const findings = (full.data?.items as Array<Record<string, unknown>>).filter(item => item.type === 'finding')
+    expect(findings).toEqual([
+      expect.objectContaining({ documentId: 'service', code: 'AUTHORING_REVIEW_DUPLICATION', severity: 'warning', message: expect.stringContaining('service.overlap') }),
+      expect.objectContaining({ documentId: 'service.overlap', code: 'AUTHORING_REVIEW_DUPLICATION', severity: 'warning', message: expect.stringContaining('service') }),
+    ])
+
+    // 局部范围检查仅报告选中文档自身的重叠提醒，且启动模式不因 warning 发出升级信号。
+    const scoped = await call(root, 'knowledge.inspect', { ...check, scope: { kind: 'documents', ids: ['service.overlap'] } })
+    const scopedFindings = (scoped.data?.items as Array<Record<string, unknown>>).filter(item => item.type === 'finding')
+    expect(scopedFindings).toEqual([
+      expect.objectContaining({ documentId: 'service.overlap', code: 'AUTHORING_REVIEW_DUPLICATION', severity: 'warning' }),
+    ])
+    expect((await call(root, 'knowledge.inspect', { mode: 'startup' })).data?.signal).toBe('no_signal')
+
+    // 非阻断 warning 不能阻止合法维护事务提交。
+    const { runId, dir } = await begin(root, 'maintain', { kind: 'documents', ids: ['service.overlap'] })
+    await fs.appendFile(path.join(dir, overlappingDoc.relativePath), '\nClarified boundary.\n')
+    expect((await approve(root, runId)).status).toBe('success')
   })
 })

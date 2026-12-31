@@ -13,13 +13,21 @@ AI 工作流技能 monorepo。每个子包是一个用 [AAPlugin](https://github
 
 ```bash
 pnpm install --frozen-lockfile
+pnpm verify:products
 pnpm lint
 pnpm typecheck
 pnpm test
-pnpm build
+pnpm verify:reproducibility
+pnpm validate
+pnpm verify:delivery
 ```
 
 要求 Node.js 24 或更高版本与 pnpm 10。开发与插件 Runtime 使用同一要求，CI 在 Node 24 上验证。
+
+日常单次构建用 `pnpm build`。上面的 CI 流程先用 `pnpm verify:products` 检查工作区
+`packages/*` 下每个产品的必需脚本。单独运行 `pnpm verify:reproducibility` 也会先做这项检查，
+再执行两次根构建，逐包比较完整 `dist/` 的文件路径、内容、权限和 `inspect` 报告的原始字节。
+新增产品自动参加检查，发布目标仍需单独配置。
 
 ## 约定
 
