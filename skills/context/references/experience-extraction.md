@@ -2,31 +2,22 @@
 
 ## Scope
 
-Use verified team rules, tests, working examples and relevant local history when available.
-Have the host inspect targeted changes. Do not crawl history, retrieve private discussions or write
-Feedback during read-only analysis. A commit title cannot establish causation.
+Use verified rules, tests, working examples and targeted local history. No history crawl, private discussions or Feedback writes during read-only analysis.
+A commit title cannot establish cause.
 
 ## Method
 
-1. Separate the goal, action, observed effect, correction and successful process. Trace each to evidence.
-2. Remove incidental identifiers and keep the mechanism. For successful designs compare responsibilities,
-   invariants, lifetime and costs. When implementations only look similar, keep the distinction.
-3. Find a nearby counterexample. Bound a single serious incident to its verified context. Skip harmless
-   one-offs. State unknown limits when no counterexample is observed.
-4. Where formal knowledge exists, check Domain routes, reflections and related decisions. Main supplies
-   feedback.match results for actual cases. The matcher uses shared terms.
-   A translation may miss a relevant case and a common word may return an irrelevant one. Verify the
-   source and reuse boundary before reusing or duplicating anything.
-5. Keep a tentative recommendation inline. A documented adopted rule belongs in Decision, the action
-   in Guide, and reusable observations in Reflection. Link them. A working pattern alone grants no authority.
-6. During Init derive only from authorized repository evidence. Existing temporary Feedback still requires
-   named IDs and explicit promotion through Update. Use the existing five-section format only when authorized.
+1. Ground goal, action, outcome and correction or repeatable success in evidence.
+2. Compare responsibilities, invariants, lifetime and cost. Keep differences that matter. Remove incidental identifiers.
+3. Try a nearby counterexample. Bound a single serious incident to its verified context. Skip harmless one-offs. State unknown limits.
+4. Check existing Domain routes, Reflections and decisions. Verify Main's feedback.match results against sources and reuse boundaries.
+   Common terms can mislead and translations can hide matches.
+5. Keep proposals inline. Put adopted rules in Decision, actions in Guide and reusable observations in Reflection.
+   Link them. Success alone grants no authority.
+6. For Init and Reinit use authorized repository evidence only. Existing Feedback requires explicit promotion of named IDs via Update under [Roles](roles.md).
 
 ## Transfer tests
 
-When a guide quotes a version, consider a hypothetical value-only change without editing any files. If the
-action is unchanged, cite the definition and forwarding mechanism. Keep exact protocol literals when they
-determine acceptance. When an accurate document loses a source match, review the entire document and current
-sources before a confirmation-only Update. Never drop a real source to suppress a mismatch.
-When hosts share role definitions, check whether semantics match before recommending shared ownership.
-Verify the missing-contributor failure case. Different platform behavior can justify different treatment.
+Mentally vary a release value. If actions stay unchanged, cite its definition and forwarding mechanism. Retain exact compatibility literals.
+For source-only drift review the complete document and current sources before confirmation-only Update. Never drop true sources.
+Before sharing role ownership compare host semantics and test the missing-contributor case.

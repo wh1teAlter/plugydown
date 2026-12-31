@@ -9,34 +9,29 @@ Improve existing knowledge while preserving public addresses, unique facts and t
 
 ## Preconditions
 
-Load the Context Operating Skill. Default to **Upgrade preview**. Use **Upgrade apply** only for an explicitly
-selected, reviewed plan. Require ready format 1, the negotiated preview and spec 2 checks.
+Load the Context Operating Skill. Default to **Upgrade preview**. **Upgrade apply** needs a reviewed plan and explicit scoped grant.
+Require ready format 1, preview and Spec 2 capabilities.
 
 ## Decision Table
 
 | Input | Action |
 |---|---|
-| Direct invocation without a reviewed grant, general interest or 先不写入 | Only inspect and plan. Never begin, resume, collect Git evidence, stage, dry-run or write Feedback |
-| Structure only | Organize verified answers and routes. Defer unsupported requirements |
-| Knowledge improvement | Check trade-offs and counterexamples. Use Extraction and a read-only Reflector for evidenced cases |
-| Partial selection | Bind one batch. Report remaining scope as unchecked unless assessed separately |
-| New files, moves, changed declarations, cross-document merges or changed decisions | Separate authorization for Update, promotion or Prune. Refresh the plan afterwards |
+| Direct invocation without reviewed grant, general interest or 先不写入 | Plan only. No transaction, new Git evidence or Feedback writes |
+| Structure | Organize verified answers and routes. Defer unsupported requirements |
+| Knowledge | Check trade-offs and counterexamples. Use Extraction and read-only Reflector for evidenced cases |
+| Partial batch | Report other scope as unchecked unless assessed |
+| New files, moves, changed declarations or decisions, cross-document merges | Seek separate Update, promotion or Prune authority. Replan afterwards |
 
 ## Procedure
 
-1. Follow Upgrade and Quality to compare live evidence and return a scoped plan. Stop unless authorized
-   to apply it. Recheck both snapshots before begin. Refresh stale plans and skip unchanged work.
-2. For application, freeze the reviewed scope and external evidencePaths under Transaction. Use Deep Update
-   with `authoring: {policy: upgrade}`. Omit confirmedDocumentIds. Give one synchronize Recorder
-   the Writing guide and selected templates. Preserve all identities, front matter, permissions and addresses.
-3. Before validate require zero summary.errors in both candidate checks. Inspect destinations, aliases,
-   block targets, callers and unchanged sections. For every old section without a verified automatic match,
-   send decisions only to upgrade.preview with documentId, from, to (one or more IDs or #anchors), action
-   (keep, move, merge, reference or defer) and reason. Unresolved conflicts block approval.
-4. Capture an authorized dry-run diff before cleanup. Stop on dry_run or no_change. On ready_for_review
-   repeat both checks and require the exact validated candidateFingerprint. Compare afterHash, evidence and
-   diffs with the reviewed plan. Pause on changed intent. Require Investigator review before Main approves
-   both fingerprints.
+1. Plan per Upgrade and Quality. Stop for preview. Refresh both live snapshots for the selected batch. Skip unchanged work.
+2. Under Transaction bind externalPaths in evidencePaths. Begin Deep Update with authoring.policy=upgrade, no confirmedDocumentIds.
+   Assign one synchronize Recorder with Writing and selected templates. Preserve identities, paths, original headers, permissions and addresses.
+3. Follow Upgrade candidate comparison. Trace every old section, alias, block and caller. Supply decisions for all sections without verified automatic matches.
+   Resolve conflicts and require summary.errors=0 on both queries before validate.
+4. Capture any dry-run diff, then validate. End on dry_run or no_change. At ready_for_review repeat both checks.
+   Require zero errors and the validated candidateFingerprint on both. Compare afterHash, evidence and diff to plan.
+   Stop on changed intent. Investigator reviews before Main approves both fingerprints.
 
 ## Output
 
@@ -45,5 +40,5 @@ Separate structural adoption, source confirmations and semantic review. Report a
 
 ## Completion criteria
 
-Preview ends without writes. After application recheck old routes, source confirmations and selected questions.
-Repeat the check to verify idempotence. Only a full repository assessment can establish repository coverage.
+Preview writes nothing. After commit replay routes, confirmations and selected tasks. Replan to check for outstanding work.
+Only a complete repository assessment establishes repository coverage.
